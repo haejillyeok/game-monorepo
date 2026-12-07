@@ -14,20 +14,31 @@ async function request(path, method = "GET", body) {
   });
   const data = await response.json();
   if (!response.ok || !data.success) {
-    throw new Error(`${method} ${path} (${response.status}): ${JSON.stringify(data.errors)}`);
+    throw new Error(`${method} ${path} (${response.status}): HTTP ${response.status}`);
   }
   return data.result;
 }
 
+const { DATABASE_ID, D1_API_TOKEN } = process.env;
+if (!DATABASE_ID || !D1_API_TOKEN) {
+  throw new Error("FastAPI에 전달할 DATABASE_ID와 D1_API_TOKEN이 필요합니다.");
+}
+
 const path = "/" + encodeURIComponent(id);
 const application = await request(path);
+const databaseEnv = { D1_ACCOUNT_ID: account, DATABASE_ID, D1_API_TOKEN };
+const environmentVariables = [
+  ...(application.configuration.environment_variables ?? []).filter(item => !(item.name in databaseEnv)),
+  ...Object.entries(databaseEnv).map(([name, value]) => ({ name, value })),
+];
 const configuration = {
   ...application.configuration,
+  environment_variables: environmentVariables,
   image: `registry.cloudflare.com/${account}/game-api:${sha}`,
 };
 
-// 컨테이너의 크기와 개수는 Pulumi가 관리하고 배포 잡은 이미지만 갱신한다.
-await request(path, "PATCH", { configuration: { image: configuration.image } });
+// 컨테이너의 크기와 개수는 Pulumi가 관리하고 배포 잡은 이미지와 서버 환경 변수를 갱신한다.
+await request(path, "PATCH", { configuration: { image: configuration.image, environment_variables: environmentVariables } });
 await request(path + "/rollouts", "POST", {
   description: sha, strategy: "rolling", kind: "full_auto",
   step_percentage: 100, target_configuration: configuration,

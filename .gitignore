@@ -7,6 +7,7 @@ __pycache__/
 .pnpm-store/
 .open-next/
 .wrangler/
+apps/web/.cloudflare/
 apps/web/wrangler.prod.json
 
 # Pulumi 로컬 상태, 인증 정보, 내보낸 스택과 배포 계획
@@ -25,3 +26,5 @@ apps/web/wrangler.prod.json
 .env
 .env.*
 !.env.example
+
+/infra/storage/wrangler.db.json
