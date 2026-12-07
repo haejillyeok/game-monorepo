@@ -1,0 +1,4 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #151b28; color: #f5f7ff; font-family: system-ui, sans-serif; }
+main { max-width: 64rem; margin-inline: auto; padding: clamp(1.25rem, 5vw, 4rem); }
+h1 { font-size: clamp(2rem, 7vw, 4rem); }
