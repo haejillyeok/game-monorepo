@@ -1,0 +1,14 @@
+{
+  "name": "game-prod",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "containers": [{
+    "class_name": "GameApi",
+    "image": "../api/Dockerfile"
+  }],
+  "durable_objects": { "bindings": [{ "name": "API", "class_name": "GameApi" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameApi"] }]
+}

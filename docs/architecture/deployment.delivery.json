@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "832ac93a-938a-42c4-893d-4f834549e683",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/Users/723poil/Documents/git/haejillyeok/game-monorepo/docs/architecture/deployment.json",
+  "output": "/Users/723poil/Documents/git/haejillyeok/game-monorepo/docs/architecture/deployment.html",
+  "specification": {
+    "sha256": "ccbf754090d5002e8e889cdd7e079e532513001785a6fe4705570a205b21ad17",
+    "bytes": 4002
+  },
+  "artifact": {
+    "sha256": "242f5aa64bb26d30a40869b4757eaf7ba7b8ed9bdc7fad4b32b38483a9778f43",
+    "bytes": 941658
+  }
+}

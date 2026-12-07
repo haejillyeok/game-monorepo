@@ -1,0 +1,45 @@
+name: DB 마이그레이션
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    name: 로컬 D1 검증
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: node scripts/worker-config.mjs
+        env:
+          DATABASE_ID: 00000000-0000-4000-8000-000000000000
+      - run: pnpm --dir apps/web exec wrangler d1 migrations apply DB --local --config wrangler.prod.json
+  apply:
+    name: 운영 D1 적용
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    environment: prod-db
+    concurrency:
+      group: prod-db
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-approval
+        with:
+          environment: prod-db
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: node scripts/worker-config.mjs
+        env:
+          DATABASE_ID: ${{ vars.DATABASE_ID }}
+      - run: pnpm --dir apps/web exec wrangler d1 migrations apply DB --remote --config wrangler.prod.json
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

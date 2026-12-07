@@ -1,0 +1,10 @@
+{
+  "name": "game-infra",
+  "private": true,
+  "main": "index.js",
+  "type": "module",
+  "dependencies": {
+    "@pulumi/cloudflare": "6.25.0",
+    "@pulumi/pulumi": "3.279.0"
+  }
+}

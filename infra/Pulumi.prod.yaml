@@ -1,0 +1,4 @@
+config:
+  game:name: game-prod
+  game:containerSize: lite
+  game:containerLimit: 1
