@@ -1,6 +1,6 @@
 import { Container, getContainer } from "@cloudflare/containers";
 
-import next from "./.open-next/worker.js";
+import next from "../.open-next/worker.js";
 
 // HTTP와 WebSocket 요청이 같은 컨테이너의 방 상태를 공유한다.
 const containerName = "game";
