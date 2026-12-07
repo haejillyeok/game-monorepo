@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "auto"
+  },
+  "meta": {
+    "title": "해질녘 / 인프라 아키텍처",
+    "output": "docs/architecture/haejillyeok.html",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "플레이어",
+      "sublabel": "웹 브라우저"
+    },
+    {
+      "id": "worker",
+      "type": "cloud",
+      "label": "Cloudflare Worker",
+      "sublabel": "Next.js 웹과 요청 분기"
+    },
+    {
+      "id": "namespace",
+      "type": "backend",
+      "label": "Durable Object",
+      "sublabel": "GameApi",
+      "explanation": "API 바인딩이 game이라는 고정 이름으로 같은 컨테이너를 선택합니다."
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI 컨테이너",
+      "sublabel": "FastAPI / Uvicorn :8000"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Cloudflare D1",
+      "sublabel": "게임 전적 저장 예정"
+    }
+  ],
+  "connections": [
+    {
+      "from": "browser",
+      "to": "worker",
+      "label": "HTTPS / WSS"
+    },
+    {
+      "from": "worker",
+      "to": "namespace",
+      "label": "/api/* 또는 /ws"
+    },
+    {
+      "from": "namespace",
+      "to": "api",
+      "label": "포트 8000"
+    },
+    {
+      "from": "api",
+      "to": "db",
+      "label": "전적 조회 및 저장 (설계)"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Cloudflare",
+      "wraps": [
+        "worker",
+        "namespace",
+        "api",
+        "db"
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "웹과 API",
+      "items": [
+        "Worker에서 Next.js를 실행하고 정적 파일은 ASSETS 바인딩으로 제공합니다.",
+        "/api/health는 컨테이너의 /health로 전달합니다.",
+        "/ws 경로는 준비되어 있고 게임 소켓 핸들러는 구현 예정입니다."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "데이터",
+      "items": [
+        "설계상 FastAPI가 D1의 게임 데이터를 조회하고 저장합니다.",
+        "현재 배포 설정은 Worker에 DB를 바인딩하며 FastAPI의 D1 접근은 아직 구현되지 않았습니다."
+      ]
+    }
+  ]
+}

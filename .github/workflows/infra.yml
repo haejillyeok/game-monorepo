@@ -1,0 +1,74 @@
+name: 운영 인프라
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PULUMI_BACKEND_URL: s3://haejillyeok-pulumi-state?endpoint=https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com&region=auto&s3ForcePathStyle=true
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_supported
+
+jobs:
+  preview:
+    name: 변경 범위 확인
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: infra-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir infra install --frozen-lockfile
+      - uses: pulumi/actions@v6
+        with:
+          command: preview
+          stack-name: prod
+          cloud-url: ${{ env.PULUMI_BACKEND_URL }}
+          work-dir: infra
+          pulumi-version: 3.279.0
+          plan: ${{ runner.temp }}/prod.plan
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prod-plan
+          path: ${{ runner.temp }}/prod.plan
+          if-no-files-found: error
+  apply:
+    name: 인프라 적용
+    if: github.ref == 'refs/heads/main'
+    needs: preview
+    runs-on: ubuntu-latest
+    environment: prod-infra
+    concurrency:
+      group: prod-container-change
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-approval
+        with:
+          environment: prod-infra
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir infra install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: prod-plan
+          path: ${{ runner.temp }}
+      - uses: pulumi/actions@v6
+        with:
+          command: up
+          stack-name: prod
+          cloud-url: ${{ env.PULUMI_BACKEND_URL }}
+          work-dir: infra
+          pulumi-version: 3.279.0
+          plan: ${{ runner.temp }}/prod.plan
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

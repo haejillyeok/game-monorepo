@@ -1,0 +1,62 @@
+name: 웹
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Worker 빌드
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-
+      - run: pnpm --dir apps/web test
+      - run: node scripts/worker-config.mjs
+        env:
+          DATABASE_ID: 00000000-0000-4000-8000-000000000000
+      - run: pnpm --dir apps/web exec opennextjs-cloudflare build --config wrangler.prod.json
+      - run: tar -czf "$RUNNER_TEMP/web.tgz" -C apps/web .open-next
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}/web.tgz
+          if-no-files-found: error
+  deploy:
+    name: 웹 배포
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: prod-web
+    concurrency:
+      group: prod-web
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/require-approval
+        with:
+          environment: prod-web
+      - uses: jdx/mise-action@v3
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/web.tgz" -C apps/web
+      - run: node scripts/worker-config.mjs
+        env:
+          DATABASE_ID: ${{ vars.DATABASE_ID }}
+      - run: pnpm --dir apps/web exec wrangler deploy --config wrangler.prod.json --containers-rollout=none
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

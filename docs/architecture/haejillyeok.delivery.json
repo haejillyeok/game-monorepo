@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a419c344-bee9-4d0c-a69a-1c573f982200",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/723poil/Documents/git/haejillyeok/game-monorepo/docs/architecture/candidate.json",
+  "output": "/Users/723poil/Documents/git/haejillyeok/game-monorepo/docs/architecture/haejillyeok.html",
+  "specification": {
+    "sha256": "2bc9ed06bf023daf3a324773fbb7e78b4e37aecc90523c7ba0ec47e19fe7fb86",
+    "bytes": 2357
+  },
+  "artifact": {
+    "sha256": "b7ef6b21c2a9b64aaceb3e16c0dcc7fdb5fe887d34aa6187471a41ebb907685e",
+    "bytes": 934579
+  }
+}

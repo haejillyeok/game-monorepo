@@ -1,0 +1,208 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "해질녘 / GitHub Actions 배포",
+    "output": "docs/architecture/deployment.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "web",
+      "label": "웹"
+    },
+    {
+      "id": "api",
+      "label": "API"
+    },
+    {
+      "id": "db",
+      "label": "DB"
+    },
+    {
+      "id": "infra",
+      "label": "인프라"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "web0",
+      "lane": "web",
+      "col": 0,
+      "type": "backend",
+      "label": "캐시 복원과 테스트",
+      "sublabel": "OpenNext 번들",
+      "width": 180
+    },
+    {
+      "id": "web1",
+      "lane": "web",
+      "col": 1,
+      "type": "security",
+      "label": "운영자 승인",
+      "sublabel": "prod-web",
+      "width": 180
+    },
+    {
+      "id": "web2",
+      "lane": "web",
+      "col": 2,
+      "type": "cloud",
+      "label": "Worker 배포",
+      "sublabel": "웹 번들과 정적 파일",
+      "width": 180
+    },
+    {
+      "id": "api0",
+      "lane": "api",
+      "col": 0,
+      "type": "backend",
+      "label": "테스트와 레이어 캐시",
+      "sublabel": "Docker 이미지",
+      "width": 180
+    },
+    {
+      "id": "api1",
+      "lane": "api",
+      "col": 1,
+      "type": "security",
+      "label": "운영자 승인",
+      "sublabel": "prod-api",
+      "width": 180
+    },
+    {
+      "id": "api2",
+      "lane": "api",
+      "col": 2,
+      "type": "cloud",
+      "label": "컨테이너 배포",
+      "sublabel": "이미지 업로드와 적용",
+      "width": 180
+    },
+    {
+      "id": "db0",
+      "lane": "db",
+      "col": 0,
+      "type": "backend",
+      "label": "SQL 파일 확인",
+      "sublabel": "로컬 D1 검증",
+      "width": 180
+    },
+    {
+      "id": "db1",
+      "lane": "db",
+      "col": 1,
+      "type": "security",
+      "label": "운영자 승인",
+      "sublabel": "prod-db",
+      "width": 180
+    },
+    {
+      "id": "db2",
+      "lane": "db",
+      "col": 2,
+      "type": "cloud",
+      "label": "운영 D1 적용",
+      "sublabel": "미적용 SQL 실행",
+      "width": 180
+    },
+    {
+      "id": "infra0",
+      "lane": "infra",
+      "col": 0,
+      "type": "backend",
+      "label": "Pulumi preview",
+      "sublabel": "변경 계획 저장",
+      "width": 180
+    },
+    {
+      "id": "infra1",
+      "lane": "infra",
+      "col": 1,
+      "type": "security",
+      "label": "운영자 승인",
+      "sublabel": "prod-infra",
+      "width": 180
+    },
+    {
+      "id": "infra2",
+      "lane": "infra",
+      "col": 2,
+      "type": "cloud",
+      "label": "Pulumi up",
+      "sublabel": "승인받은 계획 적용",
+      "width": 180
+    }
+  ],
+  "edges": [
+    {
+      "id": "web_step1",
+      "from": "web0",
+      "to": "web1",
+      "variant": "default"
+    },
+    {
+      "id": "web_step2",
+      "from": "web1",
+      "to": "web2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api_step1",
+      "from": "api0",
+      "to": "api1",
+      "variant": "default"
+    },
+    {
+      "id": "api_step2",
+      "from": "api1",
+      "to": "api2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "db_step1",
+      "from": "db0",
+      "to": "db1",
+      "variant": "default"
+    },
+    {
+      "id": "db_step2",
+      "from": "db1",
+      "to": "db2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "infra_step1",
+      "from": "infra0",
+      "to": "infra1",
+      "variant": "default"
+    },
+    {
+      "id": "infra_step2",
+      "from": "infra1",
+      "to": "infra2",
+      "variant": "emphasis"
+    }
+  ],
+  "phases": [
+    {
+      "id": "prepare",
+      "label": "수동 실행 후 준비",
+      "fromCol": 0,
+      "toCol": 0
+    },
+    {
+      "id": "approval",
+      "label": "GitHub 환경 승인",
+      "fromCol": 1,
+      "toCol": 1
+    },
+    {
+      "id": "publish",
+      "label": "운영 반영",
+      "fromCol": 2,
+      "toCol": 2
+    }
+  ]
+}

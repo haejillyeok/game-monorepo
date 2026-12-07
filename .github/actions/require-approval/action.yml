@@ -1,0 +1,19 @@
+name: 운영 승인 확인
+description: 환경에 승인자가 설정되지 않은 경우 운영 변경을 중단한다.
+inputs:
+  environment:
+    description: 승인 대상 GitHub 환경
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+          jq -e --arg env "$ENVIRONMENT" 'any(.[]; .state == "approved" and any(.environments[]; .name == $env))' >/dev/null || {
+            echo "::error::운영 환경에 Required reviewers를 지정하고 배포를 승인하세요."
+            exit 1
+          }

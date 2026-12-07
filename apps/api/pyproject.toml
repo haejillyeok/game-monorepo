@@ -2,7 +2,11 @@
 name = "game-api"
 version = "0.1.0"
 requires-python = "==3.15.*"
-dependencies = ["fastapi", "uvicorn"]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "websockets>=17.4",
+]
 
 [dependency-groups]
 dev = ["httpx2", "pytest"]
