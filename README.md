@@ -12,7 +12,7 @@ make setup
 make dev
 ```
 
-[웹](http://localhost:3000)과 [API 문서](http://localhost:8000/docs)에서 확인할 수 있습니다. 포트를 바꾸려면 `PORT=3300 API_PORT=8300 make dev`, 테스트를 실행하려면 `make test`를 사용합니다.
+포트 변경은 `PORT=3300 API_PORT=8300 make dev`, 테스트는 `make test`로 실행합니다.
 
 ## 인프라와 배포
 
