@@ -12,10 +12,22 @@ make setup
 make dev
 ```
 
-포트 변경은 `PORT=3300 API_PORT=8300 make dev`, 테스트는 `make test`로 실행합니다.
+기본 포트는 웹 `3000`, API `8000`입니다. 로컬 설정을 바꾸려면 웹은 [환경변수 예제](apps/web/.env.example)를 `apps/web/.env.local`로, API는 [환경변수 예제](apps/api/.env.example)를 `apps/api/.env`로 복사해 수정합니다.
 
-## 인프라와 배포
+## Make 명령
 
-![해질녘 인프라와 배포](docs/architecture/haejillyeok.svg)
+| 명령 | 대상 | 동작 |
+| --- | --- | --- |
+| `make setup` | 웹 + API | mise 도구와 두 앱의 의존성을 설치합니다. |
+| `make dev` | 웹 + API | 로컬 DB 마이그레이션을 적용한 뒤 Next.js와 FastAPI 개발 서버를 함께 실행합니다. |
+| `make test` | 웹 + API | 웹 타입 검사와 Vitest를 실행한 뒤 API 테스트를 pytest로 실행합니다. |
+| `make setup-api` | API | mise 도구를 설치하고 API 가상환경의 의존성을 잠금 파일에 맞춥니다. |
+| `make migrate` | 로컬 DB | SQLite에 아직 적용하지 않은 마이그레이션을 실행합니다. |
 
-[최초 인프라 설정 가이드](docs/infra-setup.md)
+API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
+
+## 문서
+
+- API 경로는 `/api/v1`이며, 실행 중인 서버의 `/api/docs`에서 엔드포인트를 확인할 수 있습니다.
+- [인프라 구성도](docs/architecture/haejillyeok.svg)
+- [최초 인프라 설정 가이드](docs/infra-setup.md)

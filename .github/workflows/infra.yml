@@ -20,13 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v3
-      - run: pnpm --dir infra install --frozen-lockfile
+      - run: pnpm --dir infra/pulumi install --frozen-lockfile
       - uses: pulumi/actions@v6
         with:
           command: preview
           stack-name: prod
           cloud-url: ${{ env.PULUMI_BACKEND_URL }}
-          work-dir: infra
+          work-dir: infra/pulumi
           pulumi-version: 3.279.0
           plan: ${{ runner.temp }}/prod.plan
         env:
@@ -54,7 +54,7 @@ jobs:
         with:
           environment: prod-infra
       - uses: jdx/mise-action@v3
-      - run: pnpm --dir infra install --frozen-lockfile
+      - run: pnpm --dir infra/pulumi install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
           name: prod-plan
@@ -64,7 +64,7 @@ jobs:
           command: up
           stack-name: prod
           cloud-url: ${{ env.PULUMI_BACKEND_URL }}
-          work-dir: infra
+          work-dir: infra/pulumi
           pulumi-version: 3.279.0
           plan: ${{ runner.temp }}/prod.plan
         env:

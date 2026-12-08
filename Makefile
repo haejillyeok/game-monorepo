@@ -1,12 +1,19 @@
-.PHONY: setup dev test
+.PHONY: setup setup-api dev test migrate
 
-setup:
-	mise install
+API_RUN = mise exec -- uv run --project apps/api --locked
+
+setup: setup-api
 	mise exec -- pnpm --dir apps/web install --frozen-lockfile
-	cd apps/api && mise exec -- uv sync --locked
 
-dev:
-	mise exec -- python scripts/dev.py
+setup-api:
+	mise install
+	mise exec -- uv sync --project apps/api --locked
+
+migrate:
+	$(API_RUN) python -m infra.db.migrate sqlite
+
+dev: migrate
+	$(API_RUN) python -m scripts.dev
 
 test:
 	mise exec -- pnpm --dir apps/web test

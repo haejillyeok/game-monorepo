@@ -26,7 +26,7 @@ if (!DATABASE_ID || !D1_API_TOKEN) {
 
 const path = "/" + encodeURIComponent(id);
 const application = await request(path);
-const databaseEnv = { D1_ACCOUNT_ID: account, DATABASE_ID, D1_API_TOKEN };
+const databaseEnv = { DB_BACKEND: "d1", D1_ACCOUNT_ID: account, DATABASE_ID, D1_API_TOKEN };
 const environmentVariables = [
   ...(application.configuration.environment_variables ?? []).filter(item => !(item.name in databaseEnv)),
   ...Object.entries(databaseEnv).map(([name, value]) => ({ name, value })),

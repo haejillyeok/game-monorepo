@@ -15,9 +15,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === apiPrefix || url.pathname.startsWith(apiPrefix + "/")) {
-      // 외부의 /api/health는 FastAPI의 /health로 전달한다.
-      url.pathname = url.pathname.slice(apiPrefix.length) || "/";
-      return getContainer(env.API, containerName).fetch(new Request(url, request));
+      return getContainer(env.API, containerName).fetch(request);
     }
 
     if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
