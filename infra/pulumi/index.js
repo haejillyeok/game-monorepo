@@ -1,9 +1,9 @@
 import * as pulumi from "@pulumi/pulumi";
 
-import { ContainerApplication } from "./container/container.js";
-import { createDatabase } from "./storage/d1.js";
-import { registerStateBucket } from "./storage/state.js";
-import { registerWorker } from "./worker/resources.js";
+import { ContainerApplication } from "./resources/container.js";
+import { createDatabase } from "./resources/d1.js";
+import { registerStateBucket } from "./resources/state-bucket.js";
+import { registerWorker } from "./resources/worker.js";
 
 if (pulumi.getStack() !== "prod") {
   throw new Error("prod 스택을 선택하세요.");

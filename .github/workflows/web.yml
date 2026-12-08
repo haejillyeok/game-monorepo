@@ -22,7 +22,7 @@ jobs:
           key: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-
       - run: pnpm --dir apps/web test
-      - run: node infra/worker/worker-config.mjs
+      - run: node infra/deploy/web/worker-config.mjs
       - run: pnpm --dir apps/web exec opennextjs-cloudflare build --config wrangler.prod.json
       - run: tar -czf "$RUNNER_TEMP/web.tgz" -C apps/web .open-next
       - uses: actions/upload-artifact@v4
@@ -51,7 +51,7 @@ jobs:
           name: web
           path: ${{ runner.temp }}
       - run: tar -xzf "$RUNNER_TEMP/web.tgz" -C apps/web
-      - run: node infra/worker/worker-config.mjs
+      - run: node infra/deploy/web/worker-config.mjs
       - run: pnpm --dir apps/web exec wrangler deploy --config wrangler.prod.json --containers-rollout=none
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

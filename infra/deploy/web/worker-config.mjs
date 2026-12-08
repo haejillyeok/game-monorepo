@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const webDirectory = new URL("../../apps/web/", import.meta.url);
+const webDirectory = new URL("../../../apps/web/", import.meta.url);
 const templateUrl = new URL("./wrangler.template.json", import.meta.url);
 const configFilename = "wrangler.prod.json";
 
