@@ -85,7 +85,7 @@ def test_get_user_route(engine):
         get_user_repository(session).save(user)
 
     with TestClient(app) as client:
-        response = client.get("/users/user-1")
+        response = client.get("/api/v1/users/user-1")
         assert response.status_code == 200
         assert response.json() == {"id": "user-1", "display_name": "민지"}
-        assert client.get("/users/missing").status_code == 404
+        assert client.get("/api/v1/users/missing").status_code == 404

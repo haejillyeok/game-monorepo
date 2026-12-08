@@ -61,7 +61,7 @@ pulumi config set initialImage "registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/g
 4. `prod-api` 환경 Secret에 운영 계정의 D1 Edit 권한을 가진 서버 전용 토큰 `D1_API_TOKEN` 등록
 5. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰 값도 읽을 수 있습니다.
 6. Actions → **웹 → Run workflow** → `main` 선택 → `prod-web` 승인
-7. 운영 주소에서 로비 `/`와 API `/api/health` 확인
+7. 운영 주소에서 로비 `/`와 API `/api/v1/health` 확인
 
 ## 관리 파일
 
