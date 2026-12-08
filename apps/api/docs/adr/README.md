@@ -1,0 +1,11 @@
+# FastAPI 아키텍처 결정 기록
+
+| 번호 | 결정 | 상태와 후속 기록 |
+| --- | --- | --- |
+| 0001 | [FastAPI 의존성 조립](0001-dependency-management.md) | 채택 |
+| 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | 채택 |
+| 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | 채택 |
+| 0004 | [API 환경 설정과 기본값 관리](0004-runtime-settings.md) | 채택 |
+| 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | 채택 |
+
+새 결정은 다음 번호의 문서로 추가한다. 기존 결정을 대체하면 이 표에서 이전 기록과 후속 기록을 연결한다.
