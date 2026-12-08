@@ -1,9 +1,9 @@
 services:
   migrate:
     image: python:3.15.2-slim
-    command: ["python", "/workspace/infra/storage/migrate.py", "sqlite", "/data/game.sqlite3"]
+    command: ["python", "/workspace/infra/db/migrate.py", "sqlite", "/data/game.sqlite3"]
     volumes:
-      - ./infra/storage/migrate.py:/workspace/infra/storage/migrate.py:ro
+      - ./infra/db/migrate.py:/workspace/infra/db/migrate.py:ro
       - ./db/migrations:/workspace/db/migrations:ro
       - ./db/data:/data
   api:

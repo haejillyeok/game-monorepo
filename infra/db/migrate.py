@@ -1,10 +1,13 @@
 """Apply db/migrations to the selected database."""
 import argparse
+import json
+import os
 import sqlite3
 import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 def migrate(database: Path, directory: Path) -> None:
@@ -38,8 +41,25 @@ if __name__ == "__main__":
             database = Settings().sqlite_path
         migrate(database, root / "db/migrations")
     else:
-        subprocess.run(["node", "infra/storage/migration-config.mjs"], cwd=root, check=True)
-        subprocess.run([
-            "pnpm", "--dir", "apps/web", "exec", "wrangler", "d1", "migrations", "apply",
-            "DB", "--" + args.location, "--config", "../../infra/storage/wrangler.db.json",
-        ], cwd=root, check=True)
+        database_id = os.getenv("DATABASE_ID")
+        if not database_id:
+            parser.error("DATABASE_ID가 필요합니다.")
+        config = {
+            "name": "game-db-migrations",
+            "d1_databases": [{
+                "binding": "DB",
+                "database_id": database_id,
+                "migrations_dir": "../../db/migrations",
+            }],
+        }
+        # 설정 파일 위치를 기준으로 Wrangler가 SQL과 로컬 D1 상태를 찾는다.
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=Path(__file__).resolve().parent,
+            prefix=".wrangler-db-", suffix=".json", delete_on_close=False,
+        ) as file:
+            json.dump(config, file)
+            file.close()
+            subprocess.run([
+                "pnpm", "--dir", "apps/web", "exec", "wrangler", "d1", "migrations", "apply",
+                "DB", "--" + args.location, "--config", file.name,
+            ], cwd=root, check=True)

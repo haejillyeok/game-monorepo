@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v3
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: python infra/storage/migrate.py d1 local
+      - run: python infra/db/migrate.py d1 local
         env:
           DATABASE_ID: 00000000-0000-4000-8000-000000000000
   apply:
@@ -35,7 +35,7 @@ jobs:
           environment: prod-db
       - uses: jdx/mise-action@v3
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: python infra/storage/migrate.py d1 remote
+      - run: python infra/db/migrate.py d1 remote
         env:
           DATABASE_ID: ${{ vars.DATABASE_ID }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

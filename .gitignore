@@ -12,15 +12,15 @@ apps/web/wrangler.prod.json
 
 # Pulumi 로컬 상태, 인증 정보, 내보낸 스택과 배포 계획
 .pulumi/
-/infra/credentials.json
-/infra/Pulumi.*.yaml.bak
-/infra/Pulumi.*.yaml.bak.*
-/infra/stack*.json
-/infra/*-stack.json
-/infra/*-export.json
-/infra/plan*.json
-/infra/*.plan
-/infra/*.passphrase
+/infra/**/credentials.json
+/infra/**/Pulumi.*.yaml.bak
+/infra/**/Pulumi.*.yaml.bak.*
+/infra/**/stack*.json
+/infra/**/*-stack.json
+/infra/**/*-export.json
+/infra/**/plan*.json
+/infra/**/*.plan
+/infra/**/*.passphrase
 
 # 로컬 환경 변수
 .env
@@ -28,4 +28,5 @@ apps/web/wrangler.prod.json
 !.env.example
 
 /infra/storage/wrangler.db.json
+/infra/db/.wrangler-db-*.json
 /db/data/

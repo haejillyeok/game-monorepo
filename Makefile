@@ -10,7 +10,7 @@ setup-api:
 	mise exec -- uv sync --project apps/api --locked
 
 migrate:
-	$(API_RUN) python -m infra.storage.migrate sqlite
+	$(API_RUN) python -m infra.db.migrate sqlite
 
 dev: migrate
 	$(API_RUN) python -m scripts.dev

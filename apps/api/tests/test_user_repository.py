@@ -20,7 +20,7 @@ from storage.database import get_engine
 @pytest.fixture(params=["sqlite", "d1"])
 def engine(request, tmp_path, monkeypatch):
     path = tmp_path / "game.sqlite3"
-    runner = Path(__file__).resolve().parents[3] / "infra/storage/migrate.py"
+    runner = Path(__file__).resolve().parents[3] / "infra/db/migrate.py"
     subprocess.run([sys.executable, runner, "sqlite", path], check=True)
     monkeypatch.setenv("DB_BACKEND", request.param)
     if request.param == "sqlite":
