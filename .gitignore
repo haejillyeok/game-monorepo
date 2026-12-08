@@ -28,3 +28,4 @@ apps/web/wrangler.prod.json
 !.env.example
 
 /infra/storage/wrangler.db.json
+/db/data/

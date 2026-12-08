@@ -1,0 +1,20 @@
+services:
+  migrate:
+    image: python:3.15.2-slim
+    command: ["python", "/workspace/infra/storage/migrate.py", "sqlite", "/data/game.sqlite3"]
+    volumes:
+      - ./infra/storage/migrate.py:/workspace/infra/storage/migrate.py:ro
+      - ./db/migrations:/workspace/db/migrations:ro
+      - ./db/data:/data
+  api:
+    build: ./apps/api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DB_BACKEND: sqlite
+      GAME_SQLITE_PATH: /data/game.sqlite3
+    volumes:
+      - ./db/data:/data
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
