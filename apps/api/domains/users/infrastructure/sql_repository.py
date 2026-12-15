@@ -19,12 +19,22 @@ class SQLUserRepository:
         row = self.session.scalar(
             select(UserRow).where(UserRow.id == user_id, UserRow.deleted_at.is_(None))
         )
-        if row is None:
-            return None
-        try:
-            return User(row.id, row.display_name)
-        except InvalidDisplayNameError as exc:
-            raise UserRestoreError() from exc
+
+        return self._restore(row)
+
+    def create_guest(self, user: User) -> None:
+        stmt = insert(UserRow).values(
+            id=user.id,
+            display_name=user.display_name,
+        ).on_conflict_do_nothing(index_elements=[UserRow.id]).returning(UserRow.id)
+        created_id = self.session.execute(stmt).scalar_one_or_none()
+
+        if created_id is None:
+            if self.find_by_id(user.id) is None:
+                raise UserDeletedError()
+            raise RuntimeError("사용자 ID가 중복되었습니다.")
+
+        self.session.commit()
 
     def save(self, user: User) -> None:
         stmt = insert(UserRow).values(
@@ -39,8 +49,10 @@ class SQLUserRepository:
             where=UserRow.deleted_at.is_(None),
         ).returning(UserRow.id)
         saved_id = self.session.execute(upsert).scalar_one_or_none()
+
         if saved_id is None:
             raise UserDeletedError()
+
         self.session.commit()
 
     def delete(self, user_id: str) -> None:
@@ -51,3 +63,12 @@ class SQLUserRepository:
             .values(deleted_at=now, updated_at=now)
         )
         self.session.commit()
+
+    @staticmethod
+    def _restore(row: UserRow | None) -> User | None:
+        if row is None:
+            return None
+        try:
+            return User(row.id, row.display_name)
+        except InvalidDisplayNameError as exc:
+            raise UserRestoreError() from exc
