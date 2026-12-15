@@ -59,7 +59,7 @@ def test_unexpected_error_hides_details(caplog):
         assert "RuntimeError" in caplog.text
         assert "ConnectionError" in caplog.text
         assert "unavailable" in caplog.text
-        assert "/users/{user_id}" in caplog.text
+        assert "/users/{public_id}" in caplog.text
         assert "/users/test" not in caplog.text
         assert "private database details" not in caplog.text
         assert response.status_code == 500
@@ -79,12 +79,13 @@ def test_openapi_response_models():
     models = schema["components"]["schemas"]
     refs = models["ErrorDetail"]["properties"]["code"]["anyOf"]
     assert {item["$ref"] for item in refs} == {
-        "#/components/schemas/CommonErrorCode", "#/components/schemas/UserErrorCode"
+        "#/components/schemas/CommonErrorCode",
+        "#/components/schemas/UserErrorCode",
     }
     assert "USER_DELETED" in models["UserErrorCode"]["enum"]
 
 
-@pytest.mark.parametrize("content", [b"{", b"\xff", b""])
+@pytest.mark.parametrize("content", [b"{", b"\xff"])
 def test_invalid_body_without_field_location(content):
     app.dependency_overrides[get_user_repository] = lambda: object()
     try:

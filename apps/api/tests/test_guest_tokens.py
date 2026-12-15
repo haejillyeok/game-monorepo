@@ -19,7 +19,7 @@ def identity(user_id: CurrentUserId):
 def test_identity_without_database(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "a" * 32)
     app = FastAPI()
-    token = get_guest_tokens().issue("guest-1")
+    token = get_guest_tokens().issue(10000000)
 
     app.add_api_route("/identity", identity, methods=["GET"])
     app.dependency_overrides[get_engine] = unexpected_database
@@ -27,7 +27,7 @@ def test_identity_without_database(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/identity", headers={"Cookie": f"guest_session={token}"})
 
-    assert response.json() == "guest-1"
+    assert response.json() == 10000000
 
 
 def test_d1_requires_explicit_signing_key(monkeypatch):

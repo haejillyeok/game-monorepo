@@ -22,7 +22,7 @@ def get_guest_tokens() -> GuestTokens:
 def get_current_user_id(
     tokens: GuestTokensDependency,
     guest_session: Annotated[str | None, Cookie()] = None,
-) -> str:
+) -> int:
     if not guest_session:
         raise GuestSessionRequiredError()
 
@@ -40,5 +40,5 @@ def get_current_user(user_id: CurrentUserId, repository: UserRepositoryDependenc
 
 UserRepositoryDependency = Annotated[UserRepository, Depends(get_user_repository)]
 GuestTokensDependency = Annotated[GuestTokens, Depends(get_guest_tokens)]
-CurrentUserId = Annotated[str, Depends(get_current_user_id)]
+CurrentUserId = Annotated[int, Depends(get_current_user_id)]
 CurrentUser = Annotated[User, Depends(get_current_user)]

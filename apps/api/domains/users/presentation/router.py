@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict
 from bootstrap.responses import SuccessResponse, error_responses
 from bootstrap.users import CurrentUser, GuestTokensDependency, UserRepositoryDependency
 from domains.users.domain.errors import UserNotFoundError
-from domains.users.domain.user import User
 from domains.users.infrastructure.guest_tokens import SESSION_SECONDS
 
 router = APIRouter(prefix="/users", tags=["users"], responses=error_responses(422, 500))
@@ -13,14 +12,13 @@ router = APIRouter(prefix="/users", tags=["users"], responses=error_responses(42
 class CreateUserRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    display_name: str
-
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    public_id: str
     display_name: str
+    tag: str
 
 
 def set_guest_cookie(request: Request, response: Response, token: str) -> None:
@@ -41,16 +39,15 @@ def set_guest_cookie(request: Request, response: Response, token: str) -> None:
 
 @router.post("", status_code=201, responses=error_responses(409))
 def create_user(
-    body: CreateUserRequest,
     repository: UserRepositoryDependency,
     tokens: GuestTokensDependency,
     request: Request,
     response: Response,
+    body: CreateUserRequest | None = None,
 ) -> SuccessResponse[UserResponse]:
-    user = User.create(body.display_name)
+    user = repository.create_guest()
     token = tokens.issue(user.id)
 
-    repository.create_guest(user)
     set_guest_cookie(request, response, token)
 
     return SuccessResponse(data=UserResponse.model_validate(user))
@@ -63,9 +60,9 @@ def get_me(user: CurrentUser, response: Response) -> SuccessResponse[UserRespons
     return SuccessResponse(data=UserResponse.model_validate(user))
 
 
-@router.get("/{user_id}", responses=error_responses(404))
-def get_user(user_id: str, repository: UserRepositoryDependency) -> SuccessResponse[UserResponse]:
-    user = repository.find_by_id(user_id)
+@router.get("/{public_id}", responses=error_responses(404))
+def get_user(public_id: str, repository: UserRepositoryDependency) -> SuccessResponse[UserResponse]:
+    user = repository.find_by_public_id(public_id)
 
     if user is None:
         raise UserNotFoundError()

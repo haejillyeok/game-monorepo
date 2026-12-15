@@ -7,7 +7,12 @@ from storage.base import Base
 class UserRow(Base):
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tag: Mapped[str] = mapped_column(
+        Text(collation="NOCASE"),
+        CheckConstraint("length(tag) = 6 AND tag NOT GLOB '*[^A-Z0-9]*' AND instr(tag, char(0)) = 0"),
+        unique=True,
+    )
     display_name: Mapped[str] = mapped_column(
         Text,
         CheckConstraint(
