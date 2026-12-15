@@ -81,6 +81,7 @@ def test_openapi_response_models():
     assert {item["$ref"] for item in refs} == {
         "#/components/schemas/CommonErrorCode",
         "#/components/schemas/UserErrorCode",
+        "#/components/schemas/RoomErrorCode",
     }
     assert "USER_DELETED" in models["UserErrorCode"]["enum"]
 
