@@ -162,4 +162,4 @@ class SQLRoomRepository:
         except DBAPIError as exc:
             if self.session.get_bind().dialect.name != "cloudflare_d1":
                 raise
-            raise RoomWriteUncertain() from exc
+            raise RoomWriteUncertain(record) from exc

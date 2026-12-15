@@ -1,8 +1,9 @@
 from contextlib import contextmanager
+from dataclasses import replace
 
 from domains.rooms.application.mapper import RoomRestoreError, restore_room
 from domains.rooms.application.presence import (
-    CONNECT_SECONDS, Listener, Membership, PendingMembership, RoomPresence,
+    CONNECT_SECONDS, Listener, Membership, PendingMembership, PendingUpdate, RoomPresence,
 )
 from domains.rooms.application.repository import RoomWriteUncertain
 from domains.rooms.application.service import RoomService
@@ -169,23 +170,55 @@ class RoomCoordinator:
             with self._membership_change((room_id, user_id), entering=False):
                 self.rooms.leave(room_id, user_id)
 
-    def set_ready(self, room_id: str, user_id: int, ready: bool):
-        with self._active_room(room_id):
-            self.rooms.set_ready(room_id, user_id, ready)
+    def _check_update_locked(self, room_id: str):
+        pending = self.presence.pending_updates[room_id]
+        with self.rooms.transaction():
+            current = self.rooms.repository.find_by_id(room_id)
+        if current is None or current.version > pending.version:
+            self.presence.pending_updates.pop(room_id)
             self.presence.notify(room_id)
+        elif self.presence.clock() >= pending.deadline:
+            self.presence.pending_updates.pop(room_id)
+        return current
+
+    def reconcile_update(self, room_id: str):
+        with self._lock(room_id):
+            if room_id in self.presence.pending_updates:
+                self._check_update_locked(room_id)
+
+    @contextmanager
+    def _update(self, room_id: str):
+        with self._active_room(room_id):
+            try:
+                yield
+            except RoomWriteUncertain as exc:
+                # 같은 버전의 다른 쓰기와 구분하려면 저장 내용도 일치해야 한다.
+                expected = replace(exc.record, version=exc.record.version + 1)
+                previous = self.presence.pending_updates.get(room_id)
+                if previous and exc.record.version > previous.version:
+                    self.presence.notify(room_id)
+                self.presence.pending_updates[room_id] = PendingUpdate(
+                    exc.record.version, self.presence.clock() + CONNECT_SECONDS,
+                )
+                if self._check_update_locked(room_id) != expected:
+                    raise
+            else:
+                self.presence.notify(room_id)
+
+    def set_ready(self, room_id: str, user_id: int, ready: bool):
+        with self._update(room_id):
+            self.rooms.set_ready(room_id, user_id, ready)
 
     def configure(
         self, room_id: str, user_id: int, name: str | None,
         *, password: str | None | KEEP_PASSWORD = KEEP_PASSWORD,
     ):
-        with self._active_room(room_id):
+        with self._update(room_id):
             self.rooms.configure(room_id, user_id, name, password=password)
-            self.presence.notify(room_id)
 
     def start(self, room_id: str, user_id: int):
-        with self._active_room(room_id):
+        with self._update(room_id):
             self.rooms.start(room_id, user_id)
-            self.presence.notify(room_id)
 
     def _join_candidate(self, room_id: str, user_id: int):
         try:

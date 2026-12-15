@@ -22,6 +22,12 @@ class PendingMembership:
     deadline: float
 
 
+@dataclass(frozen=True)
+class PendingUpdate:
+    version: int
+    deadline: float
+
+
 @dataclass
 class Connection:
     sockets: set[Listener] = field(default_factory=set)
@@ -35,6 +41,7 @@ class RoomPresence:
         self.clock = clock
         self.restart_deadline = clock() + CONNECT_SECONDS
         self.pending: dict[Membership, PendingMembership] = {}
+        self.pending_updates: dict[str, PendingUpdate] = {}
         self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
         self._rooms: dict[str, dict[int, Connection]] = {}
         self._locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
@@ -60,6 +67,7 @@ class RoomPresence:
     def quarantine(self, room_id: str):
         # 호출자는 해당 객실의 잠금을 보유한다.
         self.notify(room_id)
+        self.pending_updates.pop(room_id, None)
         self.quarantined.add(room_id)
         self._rooms.pop(room_id, None)
         for key in self.pending.copy():
