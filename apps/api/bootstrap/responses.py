@@ -29,6 +29,7 @@ class ErrorResponse(BaseModel):
 
 
 STATUS_BY_KIND = {
+    ErrorKind.UNAUTHENTICATED: 401,
     ErrorKind.INVALID: 422,
     ErrorKind.MISSING: 404,
     ErrorKind.CONFLICT: 409,

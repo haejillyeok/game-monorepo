@@ -14,6 +14,7 @@ class CommonErrorCode(ErrorCode):
 
 
 class ErrorKind(StrEnum):
+    UNAUTHENTICATED = auto()
     INVALID = auto()
     MISSING = auto()
     CONFLICT = auto()

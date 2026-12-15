@@ -4,6 +4,7 @@ from domains.errors import DomainError, ErrorCode, ErrorKind
 class UserErrorCode(ErrorCode):
     USER_INVALID_DISPLAY_NAME = "USER_INVALID_DISPLAY_NAME"
     USER_NOT_FOUND = "USER_NOT_FOUND"
+    USER_SESSION_REQUIRED = "USER_SESSION_REQUIRED"
     USER_DELETED = "USER_DELETED"
 
 
@@ -23,3 +24,9 @@ class UserDeletedError(DomainError):
     code = UserErrorCode.USER_DELETED
     kind = ErrorKind.CONFLICT
     detail = "삭제된 사용자입니다."
+
+
+class GuestSessionRequiredError(DomainError):
+    code = UserErrorCode.USER_SESSION_REQUIRED
+    kind = ErrorKind.UNAUTHENTICATED
+    detail = "유효한 게스트 세션이 필요합니다."

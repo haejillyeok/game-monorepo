@@ -1,10 +1,3 @@
-const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token,
-  CONTAINER_ID: id, GITHUB_SHA: sha } = process.env;
-
-if (!account || !token || !id || !/^[a-f0-9]{40}$/.test(sha ?? "")) {
-  throw new Error("운영 계정, API 토큰, 컨테이너 ID와 커밋 SHA가 필요합니다.");
-}
-
 async function request(path, method = "GET", body) {
   const url = `https://api.cloudflare.com/client/v4/accounts/${account}/containers/applications${path}`;
   const response = await fetch(url, {
@@ -13,23 +6,42 @@ async function request(path, method = "GET", body) {
     body: JSON.stringify(body),
   });
   const data = await response.json();
+
   if (!response.ok || !data.success) {
     throw new Error(`${method} ${path} (${response.status}): HTTP ${response.status}`);
   }
+
   return data.result;
 }
 
-const { DATABASE_ID, D1_API_TOKEN } = process.env;
+const {
+  CLOUDFLARE_ACCOUNT_ID: account,
+  CLOUDFLARE_API_TOKEN: token,
+  CONTAINER_ID: id,
+  GITHUB_SHA: sha,
+  DATABASE_ID,
+  D1_API_TOKEN,
+  JWT_SECRET,
+} = process.env;
+
+if (!account || !token || !id || !/^[a-f0-9]{40}$/.test(sha ?? "")) {
+  throw new Error("운영 계정, API 토큰, 컨테이너 ID와 커밋 SHA가 필요합니다.");
+}
+
 if (!DATABASE_ID || !D1_API_TOKEN) {
   throw new Error("FastAPI에 전달할 DATABASE_ID와 D1_API_TOKEN이 필요합니다.");
 }
 
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  throw new Error("JWT_SECRET은 32자 이상이어야 합니다.");
+}
+
 const path = "/" + encodeURIComponent(id);
 const application = await request(path);
-const databaseEnv = { DB_BACKEND: "d1", D1_ACCOUNT_ID: account, DATABASE_ID, D1_API_TOKEN };
+const apiEnv = { DB_BACKEND: "d1", D1_ACCOUNT_ID: account, DATABASE_ID, D1_API_TOKEN, JWT_SECRET };
 const environmentVariables = [
-  ...(application.configuration.environment_variables ?? []).filter(item => !(item.name in databaseEnv)),
-  ...Object.entries(databaseEnv).map(([name, value]) => ({ name, value })),
+  ...(application.configuration.environment_variables ?? []).filter(item => !(item.name in apiEnv)),
+  ...Object.entries(apiEnv).map(([name, value]) => ({ name, value })),
 ];
 const configuration = {
   ...application.configuration,

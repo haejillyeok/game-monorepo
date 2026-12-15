@@ -12,6 +12,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      JWT_SECRET: ${JWT_SECRET:-}
       DB_BACKEND: sqlite
       GAME_SQLITE_PATH: /data/game.sqlite3
     volumes:
