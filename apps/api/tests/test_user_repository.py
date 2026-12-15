@@ -2,9 +2,11 @@ import json
 import sqlite3
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -18,12 +20,38 @@ from main import app
 from storage.database import get_engine
 
 
+JWT_SECRET = "a" * 32
+ME_URL = "/api/v1/users/me"
+
+
+def send_d1(path, http_request, **kwargs):
+    assert http_request.url.path.endswith("/accounts/account/d1/database/database/raw")
+    assert http_request.headers["Authorization"] == "Bearer token"
+
+    payload = json.loads(http_request.content)
+
+    with sqlite3.connect(path) as db:
+        try:
+            cursor = db.execute(payload["sql"], payload.get("params", ()))
+        except sqlite3.Error as error:
+            return httpx.Response(400, json={"errors": [{"message": str(error)}]},
+                                  request=http_request)
+        results = {"columns": [c[0] for c in cursor.description or ()],
+                   "rows": cursor.fetchall()}
+    return httpx.Response(200, request=http_request, json={
+        "success": True, "result": [{"success": True, "results": results}],
+    })
+
+
 @pytest.fixture(params=["sqlite", "d1"])
 def engine(request, tmp_path, monkeypatch):
     path = tmp_path / "game.sqlite3"
     runner = Path(__file__).resolve().parents[3] / "infra/db/migrate.py"
+
     subprocess.run([sys.executable, runner, "sqlite", path], check=True)
+    monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
     monkeypatch.setenv("DB_BACKEND", request.param)
+
     if request.param == "sqlite":
         monkeypatch.setenv("GAME_SQLITE_PATH", str(path))
     else:
@@ -32,23 +60,8 @@ def engine(request, tmp_path, monkeypatch):
         monkeypatch.setenv("DATABASE_ID", "database")
         monkeypatch.setenv("D1_API_TOKEN", "token")
 
-        def send(client, http_request, **kwargs):
-            assert http_request.url.path.endswith("/accounts/account/d1/database/database/raw")
-            assert http_request.headers["Authorization"] == "Bearer token"
-            payload = json.loads(http_request.content)
-            with sqlite3.connect(path) as db:
-                try:
-                    cursor = db.execute(payload["sql"], payload.get("params", ()))
-                except sqlite3.Error as error:
-                    return httpx.Response(400, json={"errors": [{"message": str(error)}]},
-                                          request=http_request)
-                results = {"columns": [c[0] for c in cursor.description or ()],
-                           "rows": cursor.fetchall()}
-            return httpx.Response(200, request=http_request, json={
-                "success": True, "result": [{"success": True, "results": results}],
-            })
+        monkeypatch.setattr(httpx.Client, "send", staticmethod(partial(send_d1, path)))
 
-        monkeypatch.setattr(httpx.Client, "send", send)
     engine = get_engine()
     try:
         yield engine
@@ -201,3 +214,69 @@ def test_invalid_stored_user_is_a_server_error(engine, monkeypatch):
         response = client.get("/api/v1/users/broken")
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+
+
+def test_guest_cookie_and_identity(engine):
+    with TestClient(app, base_url="https://game.test") as client:
+        created = client.post("/api/v1/users", json={"display_name": "민지"})
+        current = client.get(ME_URL)
+        cookie = created.headers["set-cookie"].lower()
+        token = client.cookies["guest_session"]
+        claims = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+
+    assert current.status_code == 200
+    assert current.json() == created.json()
+    assert current.headers["cache-control"] == "no-store"
+
+    assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax", "path=/api"))
+    assert "max-age=604800" in cookie
+    assert set(claims) == {"sub", "iat", "exp"}
+    assert claims["sub"] == created.json()["data"]["id"]
+    assert claims["exp"] - claims["iat"] == 604800
+
+
+def test_invalid_guest_sessions(engine):
+    claims = {"sub": "guest", "iat": 1, "exp": 4102444800}
+    invalid_tokens = (
+        None,
+        "invalid",
+        jwt.encode(claims, "b" * 32, algorithm="HS256"),
+        jwt.encode({**claims, "exp": 1}, JWT_SECRET, algorithm="HS256"),
+        jwt.encode({"sub": claims["sub"]}, JWT_SECRET, algorithm="HS256"),
+    )
+
+    with Session(engine) as session:
+        get_user_repository(session).save(User("guest", "민지"))
+
+    with TestClient(app) as client:
+        for token in invalid_tokens:
+            headers = {"Cookie": f"guest_session={token}"} if token else {}
+            denied = client.get(ME_URL, headers=headers)
+
+            assert denied.status_code == 401
+            assert denied.json()["error"]["code"] == "USER_SESSION_REQUIRED"
+
+
+def test_new_guest_replaces_cookie_and_deleted_guest_is_denied(engine):
+    with TestClient(app, base_url="https://game.test") as client:
+        client.post("/api/v1/users", json={"display_name": "민지"})
+        second = client.post("/api/v1/users", json={"display_name": "수민"})
+        current = client.get(ME_URL)
+
+        assert current.json() == second.json()
+
+        with Session(engine) as session:
+            get_user_repository(session).delete(second.json()["data"]["id"])
+
+        assert client.get(ME_URL).status_code == 401
+
+
+def test_local_guest_session_survives_failed_creation(engine):
+    with TestClient(app, base_url="http://localhost:8000") as client:
+        created = client.post("/api/v1/users", json={"display_name": "민지"})
+        failed = client.post("/api/v1/users", json={"display_name": " "})
+        current = client.get(ME_URL)
+
+    assert failed.status_code == 422
+    assert "set-cookie" not in failed.headers
+    assert current.json() == created.json()
