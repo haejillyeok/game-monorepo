@@ -1,4 +1,5 @@
 import time
+from threading import Event
 
 import jwt
 import pytest
@@ -297,3 +298,84 @@ def test_leave_before_first_pong_closes_every_tab(client, monkeypatch):
             with pytest.raises(WebSocketDisconnect) as closed:
                 tab.receive_text()
             assert closed.value.code == 1000
+
+
+def test_one_profile_query_per_change_across_tabs_and_users(client, monkeypatch):
+    from domains.users.application.service import UserService
+
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    other = create(client)
+    cookie = client.cookies["guest_session"]
+    queries = []
+    find = UserService.find_by_ids
+
+    def count(self, ids):
+        queries.append(ids)
+        return find(self, ids)
+
+    with connect(client, other) as isolated, connect(client, room_id) as host:
+        initial_snapshot(isolated)
+        initial_snapshot(host)
+        client.post("/api/v1/users")
+        assert client.post(f"{url}/join").status_code == 204
+        host.receive_json()
+        with connect(client, room_id) as guest, connect(client, room_id) as tab:
+            initial_snapshot(guest)
+            initial_snapshot(tab)
+            monkeypatch.setattr(UserService, "find_by_ids", count)
+            assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+            update = host.receive_json()
+            assert update == guest.receive_json() == tab.receive_json()
+            assert update["data"]["members"][1]["ready"]
+            assert len(queries) == 1
+            client.cookies.clear()
+            client.cookies.set("guest_session", cookie)
+            assert client.patch(f"{ROOMS}/{other}", json={"name": "별채"}).status_code == 204
+            isolated_update = isolated.receive_json()
+            assert isolated_update["data"]["id"] == other
+            assert isolated_update["data"]["name"] == "별채"
+
+
+def test_change_during_snapshot_delivery_is_not_lost(client, monkeypatch):
+    from domains.rooms.presentation import socket
+
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    loaded, resume = Event(), Event()
+    snapshot = socket.snapshot
+
+    def pause_first(*args):
+        detail = snapshot(*args)
+        loaded.set()
+        assert resume.wait(3)
+        return detail
+
+    monkeypatch.setattr(socket, "snapshot", pause_first)
+    with connect(client, room_id) as host:
+        assert host.receive_text() == "ping"
+        host.send_text("pong")
+        try:
+            assert loaded.wait(3)
+            assert client.patch(url, json={"name": "새 이름"}).status_code == 204
+        finally:
+            resume.set()
+        assert host.receive_json()["data"]["name"] == "별관"
+        assert host.receive_json()["data"]["name"] == "새 이름"
+
+
+def test_snapshot_failure_closes_and_allows_reconnect(client, monkeypatch):
+    room_id = create(client)
+
+    def unavailable(*args):
+        raise RuntimeError("조회 실패")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("domains.rooms.presentation.socket.snapshot", unavailable)
+        with connect(client, room_id) as host:
+            with pytest.raises(WebSocketDisconnect) as closed:
+                initial_snapshot(host)
+            assert closed.value.code == 1011
+
+    with connect(client, room_id) as host:
+        assert initial_snapshot(host)["data"]["id"] == room_id

@@ -10,14 +10,13 @@ from bootstrap.users import get_user_service
 from domains.rooms.application.coordinator import RoomCoordinator
 from domains.rooms.application.presence import Listener, Membership, RoomPresence
 from domains.rooms.application.query import RoomQueryService, RoomDetail
-from domains.users.domain.user import User
 from storage.database import get_engine
 
 
-def snapshot(presence: RoomPresence, room_id: str, user: User) -> RoomDetail:
+def snapshot(presence: RoomPresence, key: Membership, token: Listener) -> RoomDetail:
     with Session(get_engine()) as session:
         query = RoomQueryService(get_room_service(session), get_user_service(session), presence)
-        return query.get_detail(room_id, user)
+        return query.snapshot(key, token)
 
 
 def attach(presence: RoomPresence, key: Membership, token: Listener) -> bool:

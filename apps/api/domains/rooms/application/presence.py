@@ -3,7 +3,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
+from typing import TYPE_CHECKING
 from weakref import WeakValueDictionary
+
+if TYPE_CHECKING:
+    from domains.rooms.application.query import RoomDetail
 
 logger = logging.getLogger(__name__)
 CONNECT_SECONDS = 20
@@ -31,6 +35,7 @@ class RoomPresence:
         self.clock = clock
         self.restart_deadline = clock() + CONNECT_SECONDS
         self.pending: dict[Membership, PendingMembership] = {}
+        self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
         self._rooms: dict[str, dict[int, Connection]] = {}
         self._locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
         self._registry_lock = Lock()
@@ -46,6 +51,7 @@ class RoomPresence:
             return lock
 
     def notify(self, room_id: str):
+        self.snapshots.pop(room_id, None)
         # 객실 잠금 안에서는 전송을 기다리지 않고 연결별 작업만 깨운다.
         for connection in self._rooms.get(room_id, {}).values():
             for notify in connection.sockets:
@@ -99,6 +105,7 @@ class RoomPresence:
     def attach(self, key: Membership, token: Listener):
         members = self._rooms.setdefault(key[0], {})
         current = members.setdefault(key[1], Connection())
+        self.snapshots.pop(key[0], None)
         current.sockets.add(token)
         current.deadline = None
 
@@ -110,6 +117,8 @@ class RoomPresence:
             current.sockets.remove(token)
             if not current.sockets:
                 current.deadline = self.clock() + RECONNECT_SECONDS
+                if not any(member.sockets for member in self._rooms[key[0]].values()):
+                    self.snapshots.pop(key[0], None)
 
     def connected(self, key: Membership, token: Listener) -> bool:
         current = self.get(key)

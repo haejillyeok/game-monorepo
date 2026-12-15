@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from domains.rooms.application.mapper import RoomRestoreError
-from domains.rooms.application.presence import RoomPresence
+from domains.rooms.application.presence import Listener, Membership, RoomPresence
 from domains.rooms.application.repository import RoomSummary
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain.errors import NotInRoomError, RoomNotFoundError, RoomMemberUnavailableError
@@ -56,6 +56,32 @@ class RoomQueryService:
         return self.rooms.repository.search(
             user_id, query.strip(), limit, offset, self.presence.quarantined.copy(),
         )
+
+    def snapshot(self, key: Membership, token: Listener) -> RoomDetail:
+        room_id, user_id = key
+        self.rooms.require_no_transaction()
+        with self.presence.lock(room_id):
+            if not self.presence.connected(key, token):
+                raise NotInRoomError()
+
+            cached = self.presence.snapshots.get(room_id)
+            if cached is None:
+                try:
+                    with self.rooms.transaction():
+                        room = self.rooms.find_by_id(room_id)
+                        if room is None:
+                            raise RoomNotFoundError()
+                        profiles = self.users.find_by_ids(room.members)
+                    cached = room.members, RoomDetail.from_room(room, profiles)
+                except (RoomRestoreError, RoomMemberUnavailableError) as exc:
+                    self.presence.quarantine(room_id)
+                    raise RoomNotFoundError() from exc
+                self.presence.snapshots[room_id] = cached
+
+            members, detail = cached
+            if user_id not in members:
+                raise NotInRoomError()
+            return detail
 
     def get_detail(self, room_id: str, user: User) -> RoomDetail:
         if room_id in self.presence.quarantined:

@@ -10,8 +10,6 @@ from bootstrap.connections import room_connection, snapshot
 from domains.rooms.application.presence import Listener, Membership
 from domains.rooms.domain.errors import NotInRoomError, RoomNotFoundError
 
-from domains.users.domain.user import User
-
 logger = logging.getLogger(__name__)
 router = APIRouter()
 PING_SECONDS = 5
@@ -43,7 +41,7 @@ async def heartbeat(socket: WebSocket, started: asyncio.Event, changed: asyncio.
 
 
 async def send_snapshots(
-    socket: WebSocket, key: Membership, user: User, token: Listener,
+    socket: WebSocket, key: Membership, token: Listener,
     changed: asyncio.Event, started: asyncio.Event,
 ):
     presence = socket.state.presence
@@ -57,7 +55,7 @@ async def send_snapshots(
         if not started.is_set():
             continue
         try:
-            detail = await asyncio.to_thread(snapshot, presence, key[0], user)
+            detail = await asyncio.to_thread(snapshot, presence, key, token)
         except (NotInRoomError, RoomNotFoundError):
             return 1000
         except Exception:
@@ -80,7 +78,7 @@ async def room_websocket(socket: WebSocket, room_id: str, user: CurrentUser):
         started = asyncio.Event()
         tasks = [
             asyncio.create_task(heartbeat(socket, started, changed)),
-            asyncio.create_task(send_snapshots(socket, key, user, token, changed, started)),
+            asyncio.create_task(send_snapshots(socket, key, token, changed, started)),
         ]
         try:
             try:
