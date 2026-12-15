@@ -285,3 +285,15 @@ def test_snapshot_after_expiry_and_reconnect(client):
 
     with connect(client, room_id) as reconnected:
         assert initial_snapshot(reconnected) == update
+
+
+def test_leave_before_first_pong_closes_every_tab(client, monkeypatch):
+    monkeypatch.setattr("domains.rooms.presentation.socket.PONG_TIMEOUT", 1)
+    room_id = create(client)
+    with connect(client, room_id) as first, connect(client, room_id) as second:
+        assert first.receive_text() == second.receive_text() == "ping"
+        assert client.post(f"{ROOMS}/{room_id}/leave").status_code == 204
+        for tab in (first, second):
+            with pytest.raises(WebSocketDisconnect) as closed:
+                tab.receive_text()
+            assert closed.value.code == 1000

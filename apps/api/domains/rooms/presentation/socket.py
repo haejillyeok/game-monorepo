@@ -18,7 +18,7 @@ PING_SECONDS = 5
 PONG_TIMEOUT = 10
 
 
-async def heartbeat(socket: WebSocket, started: asyncio.Event):
+async def heartbeat(socket: WebSocket, started: asyncio.Event, changed: asyncio.Event):
     while True:
         await socket.send_text("ping")
         try:
@@ -30,7 +30,9 @@ async def heartbeat(socket: WebSocket, started: asyncio.Event):
             return None
         if message.get("text") != "pong":
             return 1008
-        started.set()
+        if not started.is_set():
+            started.set()
+            changed.set()
 
         try:
             async with asyncio.timeout(PING_SECONDS):
@@ -46,14 +48,14 @@ async def send_snapshots(
 ):
     presence = socket.state.presence
     previous = None
-    await started.wait()
-    changed.set()
     while True:
         await changed.wait()
         if not presence.connected(key, token):
             return 1000
         # 조회 중 발생한 변경은 다음 조회에 반영한다.
         changed.clear()
+        if not started.is_set():
+            continue
         try:
             detail = await asyncio.to_thread(snapshot, presence, key[0], user)
         except (NotInRoomError, RoomNotFoundError):
@@ -77,7 +79,7 @@ async def room_websocket(socket: WebSocket, room_id: str, user: CurrentUser):
         token, changed = connection
         started = asyncio.Event()
         tasks = [
-            asyncio.create_task(heartbeat(socket, started)),
+            asyncio.create_task(heartbeat(socket, started, changed)),
             asyncio.create_task(send_snapshots(socket, key, user, token, changed, started)),
         ]
         try:
