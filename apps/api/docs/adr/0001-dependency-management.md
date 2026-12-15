@@ -1,5 +1,3 @@
 # 0001 FastAPI 의존성 조립
 
-라우터가 DB 연결 방식이나 저장소 구현을 직접 선택하면 인프라 변경이 HTTP 처리 코드까지 전파된다. FastAPI의 의존성 조립은 `bootstrap/`에서 맡는다. 라우터는 저장소 계약을 주입받고, 프로바이더가 요청의 세션을 구현체에 전달한다. 테스트에서는 FastAPI의 의존성 경계에서 구현을 교체할 수 있다. [저장소 조립](../../bootstrap/users.py), [라우터의 의존성 선언](../../domains/users/presentation/router.py)
-
-API ADR은 이 연결 방식을 기록한다. 도메인 용어, 업무 규칙, 모델의 의미는 저장소 루트에서 별도로 관리한다.
+DB 연결 방식이나 저장소 구현이 바뀌어도 라우터를 수정하지 않도록 [bootstrap/](../../bootstrap/users.py)에서 요청 세션에 연결된 저장소와 트랜잭션을 [서비스](0012-application-services.md)에 주입한다. [라우터](../../domains/users/presentation/router.py)는 서비스를 주입받고 테스트에서는 FastAPI 의존성을 교체할 수 있다.
