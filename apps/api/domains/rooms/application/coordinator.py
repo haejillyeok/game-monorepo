@@ -1,7 +1,9 @@
 from contextlib import contextmanager
 
 from domains.rooms.application.mapper import RoomRestoreError, restore_room
-from domains.rooms.application.presence import CONNECT_SECONDS, Membership, PendingMembership, RoomPresence
+from domains.rooms.application.presence import (
+    CONNECT_SECONDS, Listener, Membership, PendingMembership, RoomPresence,
+)
 from domains.rooms.application.repository import RoomWriteUncertain
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain import errors
@@ -61,7 +63,7 @@ class RoomCoordinator:
                 self.presence.restore((room_id, user_id))
         return room
 
-    def attach(self, key: Membership, token: object) -> bool:
+    def attach(self, key: Membership, token: Listener) -> bool:
         with self._lock(key[0]):
             if key[0] in self.presence.quarantined:
                 return False
@@ -88,7 +90,10 @@ class RoomCoordinator:
             self.presence.pending.pop(key, None)
         else:
             self.presence.forget(key)
-        return member == pending.entering
+        if member == pending.entering:
+            self.presence.notify(key[0])
+            return True
+        return False
 
     def reconcile(self, key: Membership):
         with self._lock(key[0]):
@@ -114,6 +119,7 @@ class RoomCoordinator:
                 self.presence.expect(key)
             else:
                 self.presence.forget(key)
+            self.presence.notify(key[0])
 
     def _expire_locked(self, key: Membership):
         if not self.presence.expired(key):
@@ -166,6 +172,7 @@ class RoomCoordinator:
     def set_ready(self, room_id: str, user_id: int, ready: bool):
         with self._active_room(room_id):
             self.rooms.set_ready(room_id, user_id, ready)
+            self.presence.notify(room_id)
 
     def configure(
         self, room_id: str, user_id: int, name: str | None,
@@ -173,10 +180,12 @@ class RoomCoordinator:
     ):
         with self._active_room(room_id):
             self.rooms.configure(room_id, user_id, name, password=password)
+            self.presence.notify(room_id)
 
     def start(self, room_id: str, user_id: int):
         with self._active_room(room_id):
             self.rooms.start(room_id, user_id)
+            self.presence.notify(room_id)
 
     def _join_candidate(self, room_id: str, user_id: int):
         try:

@@ -185,6 +185,7 @@ def test_jwt_expiration_closes_socket_and_starts_grace(client, monkeypatch):
     with connect(client, room_id) as socket:
         assert socket.receive_text() == "ping"
         socket.send_text("pong")
+        assert socket.receive_json()["type"] == "room.snapshot"
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_text()
         assert closed.value.code == 1008
@@ -224,3 +225,63 @@ def test_guest_verified_once_per_request_and_connection(client, monkeypatch):
         assert socket.receive_text() == "ping"
         socket.send_text("pong")
     assert len(calls) == 3
+
+
+def initial_snapshot(socket):
+    assert socket.receive_text() == "ping"
+    socket.send_text("pong")
+    return socket.receive_json()
+
+
+def test_room_sync_across_members_and_tabs(client):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host_cookie = client.cookies["guest_session"]
+
+    def expected():
+        return {"type": "room.snapshot", "data": client.get(url).json()["data"]}
+
+    with connect(client, room_id) as host:
+        assert initial_snapshot(host) == expected()
+        client.post("/api/v1/users")
+        assert client.post(f"{ROOMS}/quick-join").json()["data"] == room_id
+        assert host.receive_json() == expected()
+
+        with connect(client, room_id) as guest, connect(client, room_id) as tab:
+            assert initial_snapshot(guest) == initial_snapshot(tab) == expected()
+            assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+            assert host.receive_json() == guest.receive_json() == tab.receive_json() == expected()
+
+            client.cookies.clear()
+            client.cookies.set("guest_session", host_cookie)
+            assert client.patch(url, json={"name": "신관", "password": "1234"}).status_code == 204
+            assert host.receive_json() == guest.receive_json() == tab.receive_json() == expected()
+            assert client.post(f"{url}/start").status_code == 204
+            assert host.receive_json() == guest.receive_json() == tab.receive_json() == expected()
+
+            assert client.post(f"{url}/leave").status_code == 204
+            with pytest.raises(WebSocketDisconnect) as closed:
+                host.receive_json()
+            assert closed.value.code == 1000
+            final = guest.receive_json()
+            assert tab.receive_json() == final
+            assert final["data"]["status"] == "finished"
+            assert final["data"]["members"][0]["is_host"]
+
+
+def test_snapshot_after_expiry_and_reconnect(client):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    presence = client.app_state["presence"]
+    client.post("/api/v1/users")
+    assert client.post(f"{url}/join").status_code == 204
+    with connect(client, room_id) as guest:
+        assert len(initial_snapshot(guest)["data"]["members"]) == 2
+        presence.clock = lambda: time.monotonic() + CONNECT_SECONDS + 1
+        sweep(presence)
+        update = guest.receive_json()
+        assert update["data"]["members"][0]["is_host"]
+        assert len(update["data"]["members"]) == 1
+
+    with connect(client, room_id) as reconnected:
+        assert initial_snapshot(reconnected) == update

@@ -78,7 +78,7 @@ def test_d1_unconfirmed_join_expires_even_if_first_check_failed(client, engine, 
     presence = client.app_state["presence"]
     presence.clock = lambda: now
     room_id = create(client)
-    presence.attach((room_id, 10000000), object())
+    presence.attach((room_id, 10000000), lambda: None)
     client.post("/api/v1/users")
     lose_response(monkeypatch, "UPDATE rooms", fail_read=True)
     assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
@@ -95,7 +95,7 @@ def test_restart_deadline_is_shared_even_before_recovery(client, engine):
     now = CONNECT_SECONDS + 5
     with Session(engine) as session:
         coordinator = RoomCoordinator(get_room_service(session), presence)
-        assert not coordinator.attach((room_id, 10000000), object())
+        assert not coordinator.attach((room_id, 10000000), lambda: None)
         coordinator.recover()
         assert presence.expired((room_id, 10000000))
         fresh = coordinator.create("신규", 10000000, None)
