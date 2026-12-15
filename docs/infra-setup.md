@@ -58,9 +58,9 @@ pulumi config set initialImage "registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/g
    | `pulumi stack output databaseId` | 저장소 | `DATABASE_ID` |
    | `pulumi stack output containerId` | `prod-api` 환경 | `CONTAINER_ID` |
 
-4. `prod-api` 환경 Secret에 운영 계정의 D1 Edit 권한을 가진 서버 전용 토큰 `D1_API_TOKEN` 등록
+4. `prod-api` 환경 Secret에 D1 Edit 권한이 있는 `D1_API_TOKEN`과 `openssl rand -hex 32`로 생성한 별도 서명 키 `JWT_SECRET`을 등록합니다.
 5. Actions → **DB 마이그레이션** → `main` 선택 → 로컬 D1 검증 후 `prod-db` 승인
-6. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰 값도 읽을 수 있습니다.
+6. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보와 JWT 서명 키를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰과 서명 키도 읽을 수 있습니다.
 7. Actions → **웹 → Run workflow** → `main` 선택 → `prod-web` 승인
 8. 운영 주소에서 로비 `/`와 API `/api/v1/health` 확인
 
