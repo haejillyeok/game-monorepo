@@ -9,7 +9,7 @@
 사용자 생성에 성공하면 HTTP 201과 함께 [공개 필드](../../domains/users/presentation/router.py)만 반환한다.
 
 ```json
-{"data":{"id":"user-1","display_name":"민지"}}
+{"data":{"display_name":"졸린 토끼","tag":"A1B2C3","public_id":"졸린 토끼#A1B2C3"}}
 ```
 
 사용자를 찾지 못하면 HTTP 404를 반환한다. 삭제한 사용자도 같은 응답을 받는다.

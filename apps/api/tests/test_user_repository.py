@@ -1,11 +1,3 @@
-import json
-import sqlite3
-import subprocess
-import sys
-from functools import partial
-from pathlib import Path
-
-import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
@@ -17,66 +9,19 @@ from bootstrap.users import get_user_repository
 from domains.users.domain.errors import InvalidDisplayNameError, UserDeletedError
 from domains.users.domain.user import User
 from main import app
-from storage.database import get_engine
 
 
 JWT_SECRET = "a" * 32
 ME_URL = "/api/v1/users/me"
 
 
-def send_d1(path, http_request, **kwargs):
-    assert http_request.url.path.endswith("/accounts/account/d1/database/database/raw")
-    assert http_request.headers["Authorization"] == "Bearer token"
-
-    payload = json.loads(http_request.content)
-
-    with sqlite3.connect(path) as db:
-        try:
-            cursor = db.execute(payload["sql"], payload.get("params", ()))
-        except sqlite3.Error as error:
-            return httpx.Response(400, json={"errors": [{"message": str(error)}]},
-                                  request=http_request)
-        results = {"columns": [c[0] for c in cursor.description or ()],
-                   "rows": cursor.fetchall()}
-    return httpx.Response(200, request=http_request, json={
-        "success": True, "result": [{"success": True, "results": results}],
-    })
-
-
-@pytest.fixture(params=["sqlite", "d1"])
-def engine(request, tmp_path, monkeypatch):
-    path = tmp_path / "game.sqlite3"
-    runner = Path(__file__).resolve().parents[3] / "infra/db/migrate.py"
-
-    subprocess.run([sys.executable, runner, "sqlite", path], check=True)
-    monkeypatch.setenv("JWT_SECRET", JWT_SECRET)
-    monkeypatch.setenv("DB_BACKEND", request.param)
-
-    if request.param == "sqlite":
-        monkeypatch.setenv("GAME_SQLITE_PATH", str(path))
-    else:
-        monkeypatch.delenv("GAME_SQLITE_PATH", raising=False)
-        monkeypatch.setenv("D1_ACCOUNT_ID", "account")
-        monkeypatch.setenv("DATABASE_ID", "database")
-        monkeypatch.setenv("D1_API_TOKEN", "token")
-
-        monkeypatch.setattr(httpx.Client, "send", staticmethod(partial(send_d1, path)))
-
-    engine = get_engine()
-    try:
-        yield engine
-    finally:
-        engine.dispose()
-        get_engine.cache_clear()
-
-
 def test_repository(engine):
-    user = User("user-1", "민지")
-    updated = User(user.id, "수민")
     with Session(engine) as session:
         repo = get_user_repository(session)
-        assert repo.find_by_id(user.id) is None
-        repo.save(user)
+        assert repo.find_by_id(10000000) is None
+        user = repo.create_guest()
+        assert user.id == 10000000
+        updated = User(user.id, "수민", user.tag)
         repo.save(updated)
     with Session(engine) as session:
         assert get_user_repository(session).find_by_id(user.id) == updated
@@ -85,47 +30,51 @@ def test_repository(engine):
 
 def test_failed_statement_and_rollback(engine):
     with Session(engine) as session:
-        session.execute(text("INSERT INTO users (id, display_name) VALUES ('first', '민지')"))
+        session.execute(text("INSERT INTO users (display_name, tag) VALUES ('민지', '0001AB')"))
         with pytest.raises(DBAPIError):
-            session.execute(text("INSERT INTO users (id, display_name) VALUES ('first', '민지')"))
+            session.execute(text("INSERT INTO users (display_name, tag) VALUES ('민지', '0001AB')"))
         session.rollback()
         expected = 1 if engine.dialect.name == "cloudflare_d1" else 0
         assert session.scalar(text("SELECT COUNT(*) FROM users")) == expected
 
 
 def test_get_user_route(engine):
-    user = User("user-1", "민지")
     with Session(engine) as session:
-        get_user_repository(session).save(user)
+        user = get_user_repository(session).create_guest()
 
     with TestClient(app) as client:
-        response = client.get("/api/v1/users/user-1")
+        response = client.get(f"/api/v1/users/{user.display_name}%23{user.tag.lower()}")
         assert response.status_code == 200
-        assert response.json() == {"data": {"id": "user-1", "display_name": "민지"}}
-        missing = client.get("/api/v1/users/missing")
+        assert response.json()["data"]["public_id"] == user.public_id
+        assert client.get("/api/v1/users/10000000").status_code == 422
+        missing = client.get("/api/v1/users/다른사람%230001AB")
         assert missing.status_code == 404
         assert missing.json() == {
             "error": {"code": "USER_NOT_FOUND", "detail": "사용자를 찾을 수 없습니다."}
         }
 
 
-def test_create_and_get_user(engine):
+def test_create_and_get_user(engine, monkeypatch):
+    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_name", lambda: "졸린 토끼")
     with TestClient(app) as client:
-        response = client.post("/api/v1/users", json={"display_name": "  민지  "})
+        response = client.post("/api/v1/users")
         assert response.status_code == 201
         user = response.json()["data"]
-        assert set(user) == {"id", "display_name"}
-        assert user["display_name"] == "민지"
-        assert client.get(f"/api/v1/users/{user['id']}").json() == {"data": user}
+        assert set(user) == {"public_id", "display_name", "tag"}
+        assert user["display_name"] == "졸린 토끼"
+        assert user["public_id"] == f"졸린 토끼#{user['tag']}"
+        tag = user["tag"]
+        assert len(tag) == 6 and tag.isascii() and tag.isalnum() and tag == tag.upper()
 
-        other = client.post("/api/v1/users", json={"display_name": "민지"})
+        other = client.post("/api/v1/users", json={})
         assert other.status_code == 201
-        assert other.json()["data"]["id"] != user["id"]
+        assert other.json()["data"]["display_name"] == user["display_name"]
+        assert other.json()["data"]["tag"] != tag
 
 
 def test_invalid_user_is_not_saved(engine):
     with TestClient(app) as client:
-        for body in ({}, {"display_name": " \t　"}, {"id": "given", "display_name": "민지"}):
+        for body in ({"display_name": "민지"}, {"tag": "AB1234"}, {"id": "given"}):
             assert client.post("/api/v1/users", json=body).status_code == 422
     with Session(engine) as session:
         assert session.scalar(text("SELECT COUNT(*) FROM users")) == 0
@@ -133,41 +82,42 @@ def test_invalid_user_is_not_saved(engine):
 
 def test_whitespace_only_names_are_rejected(engine):
     whitespace = "".join(chr(i) for i in range(0x110000) if chr(i).isspace())
-    with Session(engine) as session, TestClient(app) as client:
+    with Session(engine) as session:
         for name in (" ", "\t", "\u3000", whitespace):
             with pytest.raises(InvalidDisplayNameError):
-                User.create(name)
-            response = client.post("/api/v1/users", json={"display_name": name})
-            assert response.status_code == 422
-            assert response.json()["error"]["code"] == "USER_INVALID_DISPLAY_NAME"
+                User(10000000, name, "ABC123")
             with pytest.raises(DBAPIError):
                 session.execute(
-                    text("INSERT INTO users (id, display_name) VALUES ('empty', :name)"),
+                    text("INSERT INTO users (tag, display_name) VALUES ('1234AB', :name)"),
                     {"name": name},
                 )
             session.rollback()
 
 
-def test_create_reports_deleted_user_conflict(engine, monkeypatch):
+def test_global_tag_collision_and_deleted_user(engine, monkeypatch):
+    names = iter(["민지", "수민", "가람"])
+    tags = iter(["A1B2C3", "A1B2C3", "123456", "A1B2C3", "ABCDEF"])
+    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_name", names.__next__)
+    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_tag", tags.__next__)
     with Session(engine) as session:
         repo = get_user_repository(session)
-        repo.save(User("deleted", "민지"))
-        repo.delete("deleted")
-
-    monkeypatch.setattr("domains.users.domain.user.uuid4", lambda: "deleted")
-    with TestClient(app) as client:
-        response = client.post("/api/v1/users", json={"display_name": "수민"})
-        assert response.status_code == 409
-        assert response.json()["error"]["code"] == "USER_DELETED"
-        assert client.get("/api/v1/users/deleted").status_code == 404
+        first = repo.create_guest()
+        second = repo.create_guest()
+        assert first.public_id == "민지#A1B2C3"
+        assert second.public_id == "수민#123456"
+        assert repo.find_by_public_id("민지#a1B2c3") == first
+        assert repo.find_by_public_id("수민#a1b2c3") is None
+        repo.delete(first.id)
+        third = repo.create_guest()
+        assert third.public_id == "가람#ABCDEF"
+        assert repo.find_by_public_id(first.public_id) is None
 
 
 def test_user_timestamps_and_soft_delete(engine):
-    user = User("user-1", "민지")
     with Session(engine) as session:
         repo = get_user_repository(session)
-        repo.save(user)
-        query = text("SELECT * FROM users WHERE id = 'user-1'")
+        user = repo.create_guest()
+        query = text("SELECT * FROM users WHERE id = 10000000")
         created = session.execute(query).one()
         assert created.created_at == created.updated_at
         assert created.deleted_at is None
@@ -175,7 +125,7 @@ def test_user_timestamps_and_soft_delete(engine):
         # 초 단위 시계에 의존하지 않도록 과거 시각을 지정한다.
         past = "2000-01-01 00:00:00"
         session.execute(text("UPDATE users SET created_at = :t, updated_at = :t"), {"t": past})
-        repo.save(User(user.id, "수민"))
+        repo.save(User(user.id, "수민", user.tag))
         updated = session.execute(query).one()
         assert updated.created_at == past
         assert updated.updated_at > past
@@ -196,29 +146,29 @@ def test_user_timestamps_and_soft_delete(engine):
         assert retained.display_name == "수민"
 
     with TestClient(app) as client:
-        assert client.get(f"/api/v1/users/{user.id}").status_code == 404
+        assert client.get(f"/api/v1/users/수민%23{user.tag}").status_code == 404
 
 
 def test_invalid_stored_user_is_a_server_error(engine, monkeypatch):
     with Session(engine) as session:
-        get_user_repository(session).save(User("broken", "민지"))
+        user = get_user_repository(session).create_guest()
 
     # 기존 스키마에서 공백 이름이 저장된 상황을 재현한다.
     from domains.users.infrastructure import sql_repository
 
-    def restore_invalid_user(user_id, display_name):
-        return User(user_id, "\t")
+    def restore_invalid_user(user_id, display_name, tag):
+        return User(user_id, "\t", tag)
 
     monkeypatch.setattr(sql_repository, "User", restore_invalid_user)
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.get("/api/v1/users/broken")
+        response = client.get(f"/api/v1/users/{user.display_name}%23{user.tag.lower()}")
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
 
 
 def test_guest_cookie_and_identity(engine):
     with TestClient(app, base_url="https://game.test") as client:
-        created = client.post("/api/v1/users", json={"display_name": "민지"})
+        created = client.post("/api/v1/users")
         current = client.get(ME_URL)
         cookie = created.headers["set-cookie"].lower()
         token = client.cookies["guest_session"]
@@ -231,22 +181,24 @@ def test_guest_cookie_and_identity(engine):
     assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax", "path=/api"))
     assert "max-age=604800" in cookie
     assert set(claims) == {"sub", "iat", "exp"}
-    assert claims["sub"] == created.json()["data"]["id"]
+    assert claims["sub"] == "10000000"
     assert claims["exp"] - claims["iat"] == 604800
 
 
 def test_invalid_guest_sessions(engine):
-    claims = {"sub": "guest", "iat": 1, "exp": 4102444800}
+    claims = {"sub": "10000000", "iat": 1, "exp": 4102444800}
     invalid_tokens = (
         None,
         "invalid",
+        jwt.encode({**claims, "sub": "guest"}, JWT_SECRET, algorithm="HS256"),
+        jwt.encode({**claims, "sub": "9" * 19}, JWT_SECRET, algorithm="HS256"),
         jwt.encode(claims, "b" * 32, algorithm="HS256"),
         jwt.encode({**claims, "exp": 1}, JWT_SECRET, algorithm="HS256"),
         jwt.encode({"sub": claims["sub"]}, JWT_SECRET, algorithm="HS256"),
     )
 
     with Session(engine) as session:
-        get_user_repository(session).save(User("guest", "민지"))
+        get_user_repository(session).create_guest()
 
     with TestClient(app) as client:
         for token in invalid_tokens:
@@ -259,24 +211,44 @@ def test_invalid_guest_sessions(engine):
 
 def test_new_guest_replaces_cookie_and_deleted_guest_is_denied(engine):
     with TestClient(app, base_url="https://game.test") as client:
-        client.post("/api/v1/users", json={"display_name": "민지"})
-        second = client.post("/api/v1/users", json={"display_name": "수민"})
+        client.post("/api/v1/users")
+        second = client.post("/api/v1/users")
         current = client.get(ME_URL)
 
         assert current.json() == second.json()
 
         with Session(engine) as session:
-            get_user_repository(session).delete(second.json()["data"]["id"])
+            get_user_repository(session).delete(10000001)
 
         assert client.get(ME_URL).status_code == 401
 
 
 def test_local_guest_session_survives_failed_creation(engine):
     with TestClient(app, base_url="http://localhost:8000") as client:
-        created = client.post("/api/v1/users", json={"display_name": "민지"})
+        created = client.post("/api/v1/users")
         failed = client.post("/api/v1/users", json={"display_name": " "})
         current = client.get(ME_URL)
 
     assert failed.status_code == 422
     assert "set-cookie" not in failed.headers
     assert current.json() == created.json()
+
+
+def test_repeated_tag_collisions_do_not_replace_user(engine, monkeypatch):
+    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_tag", lambda: "ABC123")
+    with TestClient(app, base_url="https://game.test") as client:
+        original = client.post("/api/v1/users")
+        response = client.post("/api/v1/users")
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "USER_TAG_UNAVAILABLE"
+        assert "set-cookie" not in response.headers
+        assert client.get(ME_URL).json() == original.json()
+
+
+@pytest.mark.parametrize("tag", ["AB123", "ABC1234", "가12345", "ß12345", "A1-B2C"])
+def test_invalid_tag_is_rejected(tag):
+    from domains.users.domain.errors import InvalidPublicIdError
+    from domains.users.domain.user import split_public_id
+
+    with pytest.raises(InvalidPublicIdError):
+        split_public_id(f"민지#{tag}")

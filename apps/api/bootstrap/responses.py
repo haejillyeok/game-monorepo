@@ -7,11 +7,12 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from domains.errors import CommonErrorCode, DomainError, ErrorKind
+from domains.rooms.domain.errors import RoomErrorCode
 from domains.users.domain.errors import UserErrorCode
 
 logger = logging.getLogger(__name__)
 
-PublicErrorCode = CommonErrorCode | UserErrorCode
+PublicErrorCode = CommonErrorCode | UserErrorCode | RoomErrorCode
 
 
 class SuccessResponse[T](BaseModel):

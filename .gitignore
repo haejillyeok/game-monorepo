@@ -30,3 +30,5 @@ apps/web/wrangler.prod.json
 /infra/storage/wrangler.db.json
 /infra/db/.wrangler-db-*.json
 /db/data/
+
+.DS_Store

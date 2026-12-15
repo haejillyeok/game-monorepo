@@ -1,0 +1,28 @@
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (id >= 10000000),
+    tag TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (
+        length(tag) = 6 AND tag NOT GLOB '*[^A-Z0-9]*' AND instr(tag, char(0)) = 0
+    ),
+    display_name TEXT NOT NULL CHECK (
+        -- Python str.strip()과 같은 공백 문자를 제거한다.
+        trim(display_name, char(9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288)) <> ''
+    ),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
+);
+
+INSERT INTO sqlite_sequence (name, seq) VALUES ('users', 9999999);
+
+CREATE TABLE rooms (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'playing', 'finished', 'closed')),
+    members TEXT NOT NULL CHECK (json_type(members) = 'array'),
+    ready_guests TEXT NOT NULL CHECK (json_type(ready_guests) = 'array'),
+    password_hash TEXT,
+    version INTEGER NOT NULL CHECK (version >= 1),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
+);
