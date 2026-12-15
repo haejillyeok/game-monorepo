@@ -2,16 +2,18 @@
 
 | 번호 | 결정 | 상태와 후속 기록 |
 | --- | --- | --- |
-| 0001 | [FastAPI 의존성 조립](0001-dependency-management.md) | 채택 |
+| 0001 | [FastAPI 의존성 조립](0001-dependency-management.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | 채택 |
-| 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | 채택, [0010](0010-room-storage.md) 참고 |
+| 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | 채택, [0010](0010-room-storage.md), [0012](0012-application-services.md) 참고 |
 | 0004 | [API 환경 설정과 기본값 관리](0004-runtime-settings.md) | 채택 |
 | 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | 채택 |
-| 0006 | [도메인 객체를 통한 상태 관리](0006-domain-state.md) | 채택 |
+| 0006 | [도메인 객체를 통한 상태 관리](0006-domain-state.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0007 | [테이블의 시간 기록과 소프트 삭제](0007-table-timestamps.md) | 채택 |
-| 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | 채택 |
+| 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | 채택, [0011](0011-user-identity.md) 참고 |
-| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | 채택 |
-| 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | 채택 |
+| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | 채택, [0012](0012-application-services.md) 참고 |
+| 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | 채택, [0012](0012-application-services.md) 참고 |
+| 0012 | [저장소와 애플리케이션 서비스의 책임](0012-application-services.md) | 채택, [0013](0013-transaction-ownership.md) 참고 |
+| 0013 | [트랜잭션 소유권과 객실 변경](0013-transaction-ownership.md) | 채택 |
 
 새 결정은 다음 번호의 문서로 추가한다. 기존 결정을 대체하면 이 표에서 이전 기록과 후속 기록을 연결한다.
