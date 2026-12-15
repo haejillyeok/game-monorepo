@@ -10,11 +10,14 @@ from domains.users.domain.errors import UserErrorCode
 from main import app
 
 
-def test_invalid_request_omits_input():
+def test_invalid_request_omits_input(caplog):
     app.dependency_overrides[get_user_repository] = lambda: object()
     try:
         with TestClient(app) as client:
             response = client.post("/api/v1/users", json={"display_name": ["private"]})
+        assert "INVALID_REQUEST" in caplog.text
+        assert "RequestValidationError" in caplog.text
+        assert "private" not in caplog.text
         assert response.status_code == 422
         assert response.json() == {
             "error": {
@@ -38,7 +41,7 @@ def test_routing_errors():
         assert "POST" in method.headers["allow"]
 
 
-def test_unexpected_error_hides_details():
+def test_unexpected_error_hides_details(caplog):
     def unavailable():
         try:
             raise ConnectionError("private database details")
@@ -49,6 +52,16 @@ def test_unexpected_error_hides_details():
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
             response = client.get("/api/v1/users/test")
+        errors = [r for r in caplog.records if r.name == "bootstrap.responses"]
+        assert len(errors) == 1
+        assert errors[0].levelname == "ERROR"
+        assert "INTERNAL_ERROR" in caplog.text
+        assert "RuntimeError" in caplog.text
+        assert "ConnectionError" in caplog.text
+        assert "unavailable" in caplog.text
+        assert "/users/{user_id}" in caplog.text
+        assert "/users/test" not in caplog.text
+        assert "private database details" not in caplog.text
         assert response.status_code == 500
         assert response.json() == {
             "error": {"code": "INTERNAL_ERROR", "detail": "서버에서 오류가 발생했습니다."}

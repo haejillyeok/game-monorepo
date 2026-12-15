@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -6,6 +8,8 @@ from starlette.exceptions import HTTPException
 
 from domains.errors import CommonErrorCode, DomainError, ErrorKind
 from domains.users.domain.errors import UserErrorCode
+
+logger = logging.getLogger(__name__)
 
 PublicErrorCode = CommonErrorCode | UserErrorCode
 
@@ -35,11 +39,38 @@ def error_responses(*statuses: int) -> dict:
     return {status: {"model": ErrorResponse} for status in statuses}
 
 
+def exception_chain(exc: BaseException) -> str:
+    """입력값이 포함될 수 있는 예외 메시지를 제외하고 원인을 추적한다."""
+    origins = []
+    seen = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        origin = type(current).__name__
+        tb = current.__traceback__
+        if tb is not None:
+            while tb.tb_next is not None:
+                tb = tb.tb_next
+            frame = tb.tb_frame
+            origin += f"({frame.f_globals.get('__name__')}.{frame.f_code.co_name}:{tb.tb_lineno})"
+        origins.append(origin)
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    return " <- ".join(origins)
+
+
 def failure(
     request: Request,
     exc: Exception,
     status: int, code: PublicErrorCode, detail: str, fields: list[str] | None = None
 ) -> JSONResponse:
+    route = getattr(request.scope.get("route"), "path", "<unmatched>")
+    logger.log(
+        logging.ERROR if status >= 500 else logging.WARNING,
+        "%s %s status=%d code=%s exception=%s",
+        request.method, route, status, code, exception_chain(exc),
+    )
     body = ErrorResponse(error=ErrorDetail(code=code, detail=detail, fields=fields))
     return JSONResponse(body.model_dump(mode="json", exclude_none=True), status_code=status)
 
