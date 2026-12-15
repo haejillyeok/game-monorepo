@@ -18,3 +18,7 @@ dev: migrate
 test:
 	mise exec -- pnpm --dir apps/web test
 	cd apps/api && mise exec -- uv run --locked python -m pytest -q
+
+.PHONY: test-d1
+test-d1:
+	cd apps/api && mise exec -- uv run --locked python -m pytest -q tests/live_d1.py
