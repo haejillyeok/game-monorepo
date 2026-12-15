@@ -4,6 +4,7 @@ from bootstrap.auth import require_guest
 from bootstrap.presence import lifespan
 from bootstrap.responses import register_error_handlers
 from domains.rooms.presentation.router import router as rooms_router
+from domains.rooms.presentation.socket import router as socket_router
 from domains.users.presentation.router import protected_router as account_router
 from domains.users.presentation.router import router as users_router
 
@@ -20,6 +21,7 @@ register_error_handlers(app)
 protected = APIRouter(dependencies=[Depends(require_guest)])
 protected.include_router(account_router)
 protected.include_router(rooms_router)
+protected.include_router(socket_router)
 
 v1 = APIRouter(prefix="/v1")
 v1.include_router(protected)

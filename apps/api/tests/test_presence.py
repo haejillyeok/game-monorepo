@@ -1,0 +1,226 @@
+import time
+
+import jwt
+import pytest
+from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
+
+from bootstrap.presence import recover, sweep
+from bootstrap.users import get_guest_tokens
+from domains.rooms.application.presence import CONNECT_SECONDS, RECONNECT_SECONDS, RoomPresence
+from main import app
+
+ORIGIN = "https://game.test"
+ROOMS = "/api/v1/rooms"
+
+
+@pytest.fixture
+def client(engine):
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert client.post("/api/v1/users").status_code == 201
+        yield client
+
+
+def create(client, name="별관", password=None):
+    return client.post(ROOMS, json={"name": name, "password": password}).json()["data"]["id"]
+
+
+def connect(client, room_id, origin=ORIGIN):
+    return client.websocket_connect(
+        f"wss://game.test{ROOMS}/{room_id}/ws", headers={"origin": origin}
+    )
+
+
+def test_disconnect_reconnect_and_multiple_tabs(client):
+    room_id = create(client)
+    key = room_id, 10000000
+    presence = client.app_state["presence"]
+    now = time.monotonic()
+    presence.clock = lambda: now
+    with connect(client, room_id) as first:
+        assert first.receive_text() == "ping"
+        first.send_text("pong")
+        with connect(client, room_id) as second:
+            assert second.receive_text() == "ping"
+        now += CONNECT_SECONDS + 1
+        sweep(presence)
+        assert client.get(f"{ROOMS}/{room_id}").status_code == 200
+
+    assert presence.get(key).deadline == now + RECONNECT_SECONDS
+    now += RECONNECT_SECONDS - 1
+    with connect(client, room_id) as socket:
+        assert socket.receive_text() == "ping"
+        now += 2
+        sweep(presence)
+        assert client.get(f"{ROOMS}/{room_id}").status_code == 200
+    now += RECONNECT_SECONDS
+    sweep(presence)
+    assert client.get(f"{ROOMS}/{room_id}").status_code == 404
+    assert client.get("/api/v1/users/me").status_code == 200
+
+
+def test_socket_auth_and_origin(client):
+    room_id = create(client)
+    with pytest.raises(WebSocketDisconnect), connect(client, room_id, "https://another.test"):
+        pytest.fail()
+    with pytest.raises(WebSocketDisconnect), connect(client, "missing"):
+        pytest.fail()
+    client.post("/api/v1/users")
+    with pytest.raises(WebSocketDisconnect), connect(client, room_id):
+        pytest.fail()
+    client.cookies.clear()
+    with pytest.raises(WebSocketDisconnect), connect(client, room_id):
+        pytest.fail()
+
+
+def test_server_restart_and_unconnected_players(client):
+    room_id = create(client)
+    now = 0
+    restarted = RoomPresence(lambda: now)
+    recover(restarted)
+    sweep(restarted)
+    now += CONNECT_SECONDS
+    sweep(restarted)
+    assert client.get(f"{ROOMS}/{room_id}").status_code == 404
+
+
+def test_search_and_quick_join(client):
+    create(client, "비밀", "달빛")
+    room_id = create(client, "서쪽 별관")
+    assert client.post(f"{ROOMS}/quick-join").status_code == 404
+    client.post("/api/v1/users")
+    for term in ("별관", room_id[:8]):
+        assert client.get(ROOMS, params={"q": term}).json()["data"] == [{
+            "id": room_id, "name": "서쪽 별관", "member_count": 1, "is_private": False, "joined": False,
+        }]
+    assert client.post(f"{ROOMS}/quick-join").json()["data"] == room_id
+    assert client.post(f"{ROOMS}/quick-join").status_code == 404
+    assert client.get(f"{ROOMS}/{room_id}").status_code == 200
+
+
+def test_expired_host_transfers_room_and_old_socket_cannot_remove_rejoin(client):
+    room_id = create(client)
+    presence = client.app_state["presence"]
+    now = time.monotonic()
+    presence.clock = lambda: now
+    client.post("/api/v1/users")
+    url = f"{ROOMS}/{room_id}"
+    client.post(f"{url}/join")
+    client.put(f"{url}/ready", json={"ready": True})
+    with connect(client, room_id) as old:
+        assert old.receive_text() == "ping"
+        assert client.post(f"{url}/leave").status_code == 204
+        assert client.post(f"{url}/join").status_code == 204
+        client.put(f"{url}/ready", json={"ready": True})
+    with connect(client, room_id) as current:
+        assert current.receive_text() == "ping"
+        now += CONNECT_SECONDS + 1
+        sweep(presence)
+        members = client.get(url).json()["data"]["members"]
+        assert len(members) == 1
+        assert members[0]["is_host"] and not members[0]["ready"]
+
+
+def test_heartbeat_timeout_and_automatic_departure(client, monkeypatch):
+    monkeypatch.setattr("domains.rooms.presentation.socket.PONG_TIMEOUT", 0.05)
+    monkeypatch.setattr("domains.rooms.application.presence.RECONNECT_SECONDS", 0)
+    room_id = create(client)
+    with connect(client, room_id) as socket:
+        assert socket.receive_text() == "ping"
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_text()
+        assert closed.value.code == 1001
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if client.get(f"{ROOMS}/{room_id}").status_code == 404:
+            return
+        time.sleep(0.1)
+    pytest.fail("연결이 만료된 객실이 닫히지 않았습니다.")
+
+
+def test_local_websocket_cookie_and_origin(engine):
+    with TestClient(app, base_url="http://127.0.0.1:8000") as local:
+        local.post("/api/v1/users")
+        room_id = create(local)
+        with local.websocket_connect(
+            f"ws://127.0.0.1:8000{ROOMS}/{room_id}/ws",
+            headers={"origin": "http://localhost:3000"},
+        ) as socket:
+            assert socket.receive_text() == "ping"
+            socket.send_text("pong")
+
+
+def test_expired_player_ends_game_and_cannot_rejoin(client):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host_cookie = client.cookies["guest_session"]
+    client.post("/api/v1/users")
+    guest_cookie = client.cookies["guest_session"]
+    assert client.post(f"{url}/join").status_code == 204
+    assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+
+    client.cookies.clear()
+    client.cookies.set("guest_session", host_cookie)
+    assert client.post(f"{url}/start").status_code == 204
+    assert client.get(ROOMS).json()["data"] == []
+    presence = client.app_state["presence"]
+    with connect(client, room_id) as host:
+        assert host.receive_text() == "ping"
+        presence.clock = lambda: time.monotonic() + CONNECT_SECONDS + 1
+        sweep(presence)
+        assert client.get(url).json()["data"]["status"] == "finished"
+
+    client.cookies.clear()
+    client.cookies.set("guest_session", guest_cookie)
+    assert client.post(f"{url}/join").json()["error"]["code"] == "ROOM_NOT_WAITING"
+    with pytest.raises(WebSocketDisconnect), connect(client, room_id):
+        pytest.fail()
+
+
+def test_jwt_expiration_closes_socket_and_starts_grace(client, monkeypatch):
+    room_id = create(client)
+    expires = get_guest_tokens().verify(client.cookies["guest_session"]).expires_at
+    monkeypatch.setattr("bootstrap.auth.time", lambda: expires - 0.2)
+    with connect(client, room_id) as socket:
+        assert socket.receive_text() == "ping"
+        socket.send_text("pong")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_text()
+        assert closed.value.code == 1008
+
+    state = client.app_state["presence"].get((room_id, 10000000))
+    assert not state.sockets
+    assert state.deadline is not None
+
+
+def test_invalid_cookie_denied_for_both_protocols(client):
+    room_id = create(client)
+    for cookie in ("invalid", jwt.encode(
+        {"sub": "10000000", "iat": 1, "exp": 2}, "a" * 32, algorithm="HS256"
+    )):
+        client.cookies.clear()
+        client.cookies.set("guest_session", cookie)
+        assert client.get(ROOMS).status_code == 401
+        with pytest.raises(WebSocketDisconnect), connect(client, room_id):
+            pytest.fail()
+
+
+def test_guest_verified_once_per_request_and_connection(client, monkeypatch):
+    room_id = create(client)
+    tokens = get_guest_tokens()
+    verify = tokens.verify
+    calls = []
+
+    def count_verify(cookie):
+        calls.append(1)
+        return verify(cookie)
+
+    monkeypatch.setattr(tokens, "verify", count_verify)
+    monkeypatch.setitem(app.dependency_overrides, get_guest_tokens, lambda: tokens)
+    assert client.get("/api/v1/users/me").status_code == 200
+    assert client.get(ROOMS).status_code == 200
+    with connect(client, room_id) as socket:
+        assert socket.receive_text() == "ping"
+        socket.send_text("pong")
+    assert len(calls) == 3
