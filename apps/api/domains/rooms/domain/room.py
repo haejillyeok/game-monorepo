@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from domains.rooms.domain import errors
 
+KEEP_PASSWORD = sentinel("KEEP_PASSWORD")
 MAX_PLAYERS = 4
 PASSWORD_ITERATIONS = 600_000
 
@@ -94,8 +95,10 @@ class Room:
     def ready_guests(self) -> frozenset[int]:
         return frozenset(self._ready)
 
-    def configure(self, user_id: int, name: str, *, password: str | None) -> None:
-        """객실 설정을 교체한다. 비밀번호가 없으면 공개 객실이 된다."""
+    def configure(
+        self, user_id: int, name: str, *, password: str | None | KEEP_PASSWORD = KEEP_PASSWORD,
+    ) -> None:
+        """비밀번호를 생략하면 유지하고 None을 지정하면 공개 객실로 바꾼다."""
         self._require_waiting()
         self._require_host(user_id)
 
@@ -103,8 +106,11 @@ class Room:
         if not name:
             raise errors.InvalidRoomNameError()
 
-        credentials = None
-        if password is not None:
+        if password is KEEP_PASSWORD:
+            credentials = self._password
+        elif password is None:
+            credentials = None
+        else:
             if not password.strip():
                 raise errors.InvalidRoomPasswordError()
             salt = token_bytes(16)

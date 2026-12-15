@@ -2,6 +2,8 @@ from domains.errors import DomainError, ErrorCode, ErrorKind
 
 
 class RoomErrorCode(ErrorCode):
+    ROOM_MEMBER_UNAVAILABLE = "ROOM_MEMBER_UNAVAILABLE"
+    ROOM_UNAVAILABLE = "ROOM_UNAVAILABLE"
     ROOM_NOT_FOUND = "ROOM_NOT_FOUND"
     ROOM_VERSION_CONFLICT = "ROOM_VERSION_CONFLICT"
     ROOM_INVALID_NAME = "ROOM_INVALID_NAME"
@@ -79,3 +81,15 @@ class RoomVersionConflictError(DomainError):
     code = RoomErrorCode.ROOM_VERSION_CONFLICT
     kind = ErrorKind.CONFLICT
     detail = "객실 상태가 바뀌었습니다. 다시 조회해 주세요."
+
+
+class RoomUnavailableError(DomainError):
+    code = RoomErrorCode.ROOM_UNAVAILABLE
+    kind = ErrorKind.MISSING
+    detail = "빠른 입장이 가능한 객실이 없습니다."
+
+
+class RoomMemberUnavailableError(DomainError):
+    code = RoomErrorCode.ROOM_MEMBER_UNAVAILABLE
+    kind = ErrorKind.CONFLICT
+    detail = "객실 참가자의 프로필을 확인할 수 없습니다."
