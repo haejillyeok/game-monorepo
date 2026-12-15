@@ -1,12 +1,18 @@
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
+from typing import TYPE_CHECKING
 from weakref import WeakValueDictionary
+
+if TYPE_CHECKING:
+    from domains.rooms.application.query import RoomDetail
 
 logger = logging.getLogger(__name__)
 CONNECT_SECONDS = 20
 RECONNECT_SECONDS = 10
+type Listener = Callable[[], None]
 type Membership = tuple[str, int]
 
 
@@ -16,9 +22,15 @@ class PendingMembership:
     deadline: float
 
 
+@dataclass(frozen=True)
+class PendingUpdate:
+    version: int
+    deadline: float
+
+
 @dataclass
 class Connection:
-    sockets: set[object] = field(default_factory=set)
+    sockets: set[Listener] = field(default_factory=set)
     deadline: float | None = None
 
 
@@ -29,6 +41,8 @@ class RoomPresence:
         self.clock = clock
         self.restart_deadline = clock() + CONNECT_SECONDS
         self.pending: dict[Membership, PendingMembership] = {}
+        self.pending_updates: dict[str, PendingUpdate] = {}
+        self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
         self._rooms: dict[str, dict[int, Connection]] = {}
         self._locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
         self._registry_lock = Lock()
@@ -43,8 +57,17 @@ class RoomPresence:
                 self._locks[room_id] = lock
             return lock
 
+    def notify(self, room_id: str):
+        self.snapshots.pop(room_id, None)
+        # 객실 잠금 안에서는 전송을 기다리지 않고 연결별 작업만 깨운다.
+        for connection in self._rooms.get(room_id, {}).values():
+            for notify in connection.sockets:
+                notify()
+
     def quarantine(self, room_id: str):
         # 호출자는 해당 객실의 잠금을 보유한다.
+        self.notify(room_id)
+        self.pending_updates.pop(room_id, None)
         self.quarantined.add(room_id)
         self._rooms.pop(room_id, None)
         for key in self.pending.copy():
@@ -80,17 +103,21 @@ class RoomPresence:
         self.pending.pop(key, None)
         members = self._rooms.get(key[0])
         if members is not None:
-            members.pop(key[1], None)
+            removed = members.pop(key[1], None)
+            if removed:
+                for notify in removed.sockets:
+                    notify()
             if not members:
                 del self._rooms[key[0]]
 
-    def attach(self, key: Membership, token: object):
+    def attach(self, key: Membership, token: Listener):
         members = self._rooms.setdefault(key[0], {})
         current = members.setdefault(key[1], Connection())
+        self.snapshots.pop(key[0], None)
         current.sockets.add(token)
         current.deadline = None
 
-    def detach(self, key: Membership, token: object):
+    def detach(self, key: Membership, token: Listener):
         with self.lock(key[0]):
             current = self.get(key)
             if not current or token not in current.sockets:
@@ -98,8 +125,10 @@ class RoomPresence:
             current.sockets.remove(token)
             if not current.sockets:
                 current.deadline = self.clock() + RECONNECT_SECONDS
+                if not any(member.sockets for member in self._rooms[key[0]].values()):
+                    self.snapshots.pop(key[0], None)
 
-    def connected(self, key: Membership, token: object) -> bool:
+    def connected(self, key: Membership, token: Listener) -> bool:
         current = self.get(key)
         return current is not None and token in current.sockets
 

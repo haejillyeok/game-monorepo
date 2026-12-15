@@ -29,6 +29,13 @@ CoordinatorDependency = Annotated[RoomCoordinator, Depends(get_coordinator)]
 
 
 def sweep(presence: RoomPresence):
+    for room_id in presence.pending_updates.copy():
+        try:
+            with Session(get_engine()) as session:
+                RoomCoordinator(get_room_service(session), presence).reconcile_update(room_id)
+        except Exception:
+            logger.exception("객실 변경 결과를 확인하지 못했습니다. 다음 검사에서 재시도합니다.")
+
     for key in presence.pending.copy():
         try:
             with Session(get_engine()) as session:

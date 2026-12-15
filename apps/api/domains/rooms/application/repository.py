@@ -38,6 +38,10 @@ class Candidate:
 class RoomWriteUncertain(RuntimeError):
     """저장 요청의 반영 여부를 확인하지 못했다."""
 
+    def __init__(self, record: RoomRecord):
+        super().__init__()
+        self.record = record
+
 
 class RoomRepository(Protocol):
     def missing_profiles(self, room_ids: list[str]) -> set[str]: ...

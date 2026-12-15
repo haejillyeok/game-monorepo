@@ -78,7 +78,7 @@ def test_d1_unconfirmed_join_expires_even_if_first_check_failed(client, engine, 
     presence = client.app_state["presence"]
     presence.clock = lambda: now
     room_id = create(client)
-    presence.attach((room_id, 10000000), object())
+    presence.attach((room_id, 10000000), lambda: None)
     client.post("/api/v1/users")
     lose_response(monkeypatch, "UPDATE rooms", fail_read=True)
     assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
@@ -95,7 +95,7 @@ def test_restart_deadline_is_shared_even_before_recovery(client, engine):
     now = CONNECT_SECONDS + 5
     with Session(engine) as session:
         coordinator = RoomCoordinator(get_room_service(session), presence)
-        assert not coordinator.attach((room_id, 10000000), object())
+        assert not coordinator.attach((room_id, 10000000), lambda: None)
         coordinator.recover()
         assert presence.expired((room_id, 10000000))
         fresh = coordinator.create("신규", 10000000, None)
@@ -177,3 +177,66 @@ def test_late_commit_after_empty_read_is_detected(client, engine, monkeypatch):
     sweep(presence)
     assert key not in presence.pending
     assert presence.get(key).deadline == deadline
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+@pytest.mark.parametrize("operation", ["ready", "configure", "start"])
+@pytest.mark.parametrize("fail_read", [False, True])
+def test_lost_update_notifies_once(client, engine, monkeypatch, operation, fail_read):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host = client.cookies["guest_session"]
+    client.post("/api/v1/users")
+    assert client.post(f"{url}/join").status_code == 204
+    if operation == "start":
+        assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    if operation != "ready":
+        client.cookies.clear()
+        client.cookies.set("guest_session", host)
+
+    presence = client.app_state["presence"]
+    events = []
+    presence.attach((room_id, 10000000), lambda: events.append(room_id))
+    writes = lose_response(monkeypatch, "UPDATE rooms", fail_read=fail_read)
+    if operation == "ready":
+        response = client.put(f"{url}/ready", json={"ready": True})
+    elif operation == "configure":
+        response = client.patch(url, json={"name": "신관", "password": "1234"})
+    else:
+        response = client.post(f"{url}/start")
+
+    assert response.status_code == (500 if fail_read else 204)
+    sweep(presence)
+    sweep(presence)
+    assert events == [room_id]
+    assert len(writes) == 1
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_late_update_refreshes_open_socket(client, engine, monkeypatch):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    presence = client.app_state["presence"]
+    send = httpx.Client.send
+    delayed = []
+
+    def intercept(request, **kwargs):
+        if json.loads(request.content)["sql"].strip().startswith("UPDATE rooms"):
+            delayed.append(request)
+            raise httpx.ReadTimeout("저장 지연", request=request)
+        return send(request, **kwargs)
+
+    with client.websocket_connect(
+        f"wss://game.test{url}/ws", headers={"origin": "https://game.test"},
+    ) as socket:
+        assert socket.receive_text() == "ping"
+        socket.send_text("pong")
+        assert socket.receive_json()["data"]["name"] == "별관"
+        monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+        assert client.patch(url, json={"name": "신관"}).status_code == 500
+        assert room_id in presence.pending_updates
+        assert len(delayed) == 1
+        send(delayed[0])
+        sweep(presence)
+        assert room_id not in presence.pending_updates
+        assert socket.receive_json()["data"]["name"] == "신관"
