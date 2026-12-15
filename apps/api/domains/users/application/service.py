@@ -1,7 +1,7 @@
 from domains.errors import DomainError
 from domains.transaction import Transaction
 from domains.users.application.repository import UserRecord, UserRepository
-from domains.users.domain.errors import TagUnavailableError, UserDeletedError
+from domains.users.domain.errors import TagUnavailableError, UserDeletedError, UserInRoomError
 from domains.users.domain.user import User, generate_name, generate_tag, split_public_id
 
 MAX_TAG_ATTEMPTS = 10
@@ -36,6 +36,14 @@ class UserService:
     def find_by_id(self, user_id: int) -> User | None:
         return restore_user(self.repository.find_by_id(user_id))
 
+    def find_by_ids(self, user_ids: tuple[int, ...]) -> dict[int, User]:
+        users = {}
+        for record in self.repository.find_by_ids(user_ids):
+            user = restore_user(record)
+            if user is not None:
+                users[user.id] = user
+        return users
+
     def find_by_public_id(self, public_id: str) -> User | None:
         name, tag = split_public_id(public_id)
         return restore_user(self.repository.find_by_name_and_tag(name, tag))
@@ -58,4 +66,5 @@ class UserService:
 
     def delete(self, user_id: int) -> None:
         with self.transaction():
-            self.repository.delete(user_id)
+            if not self.repository.delete(user_id):
+                raise UserInRoomError()

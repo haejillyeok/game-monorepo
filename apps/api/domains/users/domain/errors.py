@@ -7,6 +7,7 @@ class UserErrorCode(ErrorCode):
     USER_INVALID_DISPLAY_NAME = "USER_INVALID_DISPLAY_NAME"
     USER_NOT_FOUND = "USER_NOT_FOUND"
     USER_SESSION_REQUIRED = "USER_SESSION_REQUIRED"
+    USER_IN_ROOM = "USER_IN_ROOM"
     USER_DELETED = "USER_DELETED"
 
 
@@ -44,3 +45,9 @@ class TagUnavailableError(DomainError):
     code = UserErrorCode.USER_TAG_UNAVAILABLE
     kind = ErrorKind.CONFLICT
     detail = "태그를 발급하지 못했습니다. 다시 시도해 주세요."
+
+
+class UserInRoomError(DomainError):
+    code = UserErrorCode.USER_IN_ROOM
+    kind = ErrorKind.CONFLICT
+    detail = "모든 객실에서 퇴장한 뒤 계정을 삭제해 주세요."

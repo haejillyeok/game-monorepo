@@ -1,4 +1,4 @@
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,10 @@ class SQLUserRepository:
 
     def find_by_id(self, user_id: int) -> UserRecord | None:
         return self._find(UserRow.id == user_id)
+
+    def find_by_ids(self, user_ids: tuple[int, ...]) -> list[UserRecord]:
+        stmt = select(UserRow).where(UserRow.id.in_(user_ids), UserRow.deleted_at.is_(None))
+        return [UserRecord(row.id, row.display_name, row.tag) for row in self.session.scalars(stmt)]
 
     def find_by_name_and_tag(self, name: str, tag: str) -> UserRecord | None:
         return self._find(UserRow.display_name == name, UserRow.tag == tag)
@@ -42,10 +46,15 @@ class SQLUserRepository:
         )
         return self.session.execute(stmt).scalar_one_or_none() is not None
 
-    def delete(self, user_id: int) -> None:
-        now = func.current_timestamp()
-        self.session.execute(
-            update(UserRow)
-            .where(UserRow.id == user_id, UserRow.deleted_at.is_(None))
-            .values(deleted_at=now, updated_at=now)
-        )
+    def delete(self, user_id: int) -> bool:
+        stmt = text("""
+            UPDATE users SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE id = :user_id AND deleted_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM rooms, json_each(rooms.members) AS member
+                  WHERE rooms.deleted_at IS NULL AND member.value = :user_id
+              )
+            RETURNING id
+        """)
+        deleted = self.session.execute(stmt, {"user_id": user_id}).scalar_one_or_none()
+        return deleted is not None or self.find_by_id(user_id) is None
