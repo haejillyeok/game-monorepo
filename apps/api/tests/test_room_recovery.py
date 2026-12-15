@@ -1,0 +1,179 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from bootstrap.presence import recover, sweep
+from bootstrap.rooms import get_room_service
+from bootstrap.users import get_user_service
+from domains.rooms.application.coordinator import RoomCoordinator
+from domains.rooms.application.maintenance import inspect_room
+from domains.rooms.application.presence import CONNECT_SECONDS, RoomPresence
+from domains.rooms.domain.errors import RoomVersionConflictError
+from domains.users.domain.errors import UserInRoomError
+from main import app
+
+ROOMS = "/api/v1/rooms"
+
+
+@pytest.fixture
+def client(engine):
+    with TestClient(app, base_url="https://game.test", raise_server_exceptions=False) as client:
+        client.post("/api/v1/users")
+        yield client
+
+
+def create(client):
+    return client.post(ROOMS, json={"name": "별관"}).json()["data"]["id"]
+
+
+def lose_response(monkeypatch, statement, *, fail_read=False):
+    send = httpx.Client.send
+    writes = []
+    failed = []
+
+    def intercept(request, **kwargs):
+        sql = json.loads(request.content)["sql"].strip()
+        if fail_read and writes and not failed and sql.startswith("SELECT") and "FROM rooms" in sql:
+            failed.append(sql)
+            raise httpx.ReadTimeout("확인 조회 실패", request=request)
+        result = send(request, **kwargs)
+        if sql.startswith(statement):
+            writes.append(sql)
+            if len(writes) == 1:
+                raise httpx.ReadTimeout("커밋 후 응답 유실", request=request)
+        return result
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+    return writes
+
+
+@pytest.mark.parametrize("operation", ["create", "join", "leave"])
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_d1_confirm_lost_write_without_repeating_it(client, engine, monkeypatch, operation):
+    presence = client.app_state["presence"]
+    if operation == "create":
+        writes = lose_response(monkeypatch, "INSERT INTO rooms")
+        room_id = create(client)
+        assert presence.get((room_id, 10000000)).deadline is not None
+    else:
+        room_id = create(client)
+        if operation == "join":
+            client.post("/api/v1/users")
+        writes = lose_response(monkeypatch, "UPDATE rooms")
+        assert client.post(f"{ROOMS}/{room_id}/{operation}").status_code == 204
+        if operation == "join":
+            assert presence.get((room_id, 10000001)).deadline is not None
+        else:
+            assert presence.get((room_id, 10000000)) is None
+    assert len(writes) == 1
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_d1_unconfirmed_join_expires_even_if_first_check_failed(client, engine, monkeypatch):
+    now = 0
+    presence = client.app_state["presence"]
+    presence.clock = lambda: now
+    room_id = create(client)
+    presence.attach((room_id, 10000000), object())
+    client.post("/api/v1/users")
+    lose_response(monkeypatch, "UPDATE rooms", fail_read=True)
+    assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
+    now += CONNECT_SECONDS + 1
+    sweep(presence)
+    with Session(engine) as session:
+        assert get_room_service(session).find_by_id(room_id).members == (10000000,)
+
+
+def test_restart_deadline_is_shared_even_before_recovery(client, engine):
+    room_id = create(client)
+    now = 0
+    presence = RoomPresence(lambda: now)
+    now = CONNECT_SECONDS + 5
+    with Session(engine) as session:
+        coordinator = RoomCoordinator(get_room_service(session), presence)
+        assert not coordinator.attach((room_id, 10000000), object())
+        coordinator.recover()
+        assert presence.expired((room_id, 10000000))
+        fresh = coordinator.create("신규", 10000000, None)
+        assert presence.get((fresh.id, 10000000)).deadline == now + CONNECT_SECONDS
+    sweep(presence)
+    assert client.get(f"{ROOMS}/{room_id}").status_code == 404
+
+
+@pytest.mark.parametrize("missing", ["absent", "deleted"])
+def test_missing_profile_blocks_entry_and_recovery(client, engine, missing):
+    bad = create(client)
+    good = create(client)
+    client.post("/api/v1/users")
+    with Session(engine) as session:
+        if missing == "deleted":
+            users = get_user_service(session)
+            users.delete(users.create_guest().id)
+        session.execute(
+            text("UPDATE rooms SET members='[10000000,10000002]' WHERE id=:id"), {"id": bad},
+        )
+        session.commit()
+    assert [room["id"] for room in client.get(ROOMS).json()["data"]] == [good]
+    assert client.post(f"{ROOMS}/{bad}/join").status_code == 404
+    assert client.post(f"{ROOMS}/quick-join").json()["data"] == good
+    restarted = RoomPresence()
+    recover(restarted)
+    assert bad in restarted.quarantined
+    assert good not in restarted.quarantined
+
+
+@pytest.mark.parametrize("problem", ["invalid", "missing"])
+def test_only_unrecoverable_room_can_be_archived(client, engine, problem):
+    room_id = create(client)
+    with Session(engine) as session:
+        rooms = get_room_service(session)
+        users = get_user_service(session)
+        assert inspect_room(rooms, room_id, archive_version=1).reason is None
+        if problem == "invalid":
+            session.execute(text("UPDATE rooms SET ready_guests='[10000000]'"))
+        else:
+            session.execute(text("UPDATE rooms SET members='[10000000,10000009]'"))
+        session.commit()
+
+        recover(client.app_state["presence"])
+        assert client.post(f"{ROOMS}/{room_id}/leave").status_code == 404
+        with pytest.raises(UserInRoomError):
+            users.delete(10000000)
+        inspected = inspect_room(rooms, room_id)
+        assert inspected.reason and inspected.version == 1
+        with pytest.raises(RoomVersionConflictError):
+            inspect_room(rooms, room_id, archive_version=2)
+        assert inspect_room(rooms, room_id, archive_version=1) == inspected
+        users.delete(10000000)
+        assert users.find_by_id(10000000) is None
+        row = session.execute(text("SELECT members, version, deleted_at FROM rooms")).one()
+        assert 10000000 in json.loads(row.members) and row.version == 2 and row.deleted_at
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_late_commit_after_empty_read_is_detected(client, engine, monkeypatch):
+    room_id = create(client)
+    client.post("/api/v1/users")
+    presence = client.app_state["presence"]
+    original = httpx.Client.send
+    delayed = []
+
+    def intercept(request, **kwargs):
+        if json.loads(request.content)["sql"].strip().startswith("UPDATE rooms"):
+            delayed.append((request, kwargs))
+            raise httpx.ReadTimeout("응답 시간 초과", request=request)
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+    assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
+    key = room_id, 10000001
+    deadline = presence.pending[key].deadline
+    request, kwargs = delayed.pop()
+    original(request, **kwargs)
+    sweep(presence)
+    assert key not in presence.pending
+    assert presence.get(key).deadline == deadline
