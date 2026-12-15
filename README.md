@@ -28,6 +28,7 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 ## 문서
 
+- [끝말잇기 결정 기록](docs/adr/README.md)
 - API 경로는 `/api/v1`이며, 실행 중인 서버의 `/api/docs`에서 엔드포인트를 확인할 수 있습니다.
 - [인프라 구성도](docs/architecture/haejillyeok.svg)
 - [최초 인프라 설정 가이드](docs/infra-setup.md)
