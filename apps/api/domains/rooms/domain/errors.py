@@ -2,6 +2,7 @@ from domains.errors import DomainError, ErrorCode, ErrorKind
 
 
 class RoomErrorCode(ErrorCode):
+    ROOM_NOT_FOUND = "ROOM_NOT_FOUND"
     ROOM_VERSION_CONFLICT = "ROOM_VERSION_CONFLICT"
     ROOM_INVALID_NAME = "ROOM_INVALID_NAME"
     ROOM_INVALID_PASSWORD = "ROOM_INVALID_PASSWORD"
@@ -66,6 +67,12 @@ class RoomNotReadyError(DomainError):
     code = RoomErrorCode.ROOM_NOT_READY
     kind = ErrorKind.CONFLICT
     detail = "손님이 한 명 이상 있어야 하며 모든 손님이 준비를 마쳐야 합니다."
+
+
+class RoomNotFoundError(DomainError):
+    code = RoomErrorCode.ROOM_NOT_FOUND
+    kind = ErrorKind.MISSING
+    detail = "객실을 찾을 수 없습니다."
 
 
 class RoomVersionConflictError(DomainError):

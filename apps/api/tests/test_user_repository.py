@@ -5,9 +5,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from bootstrap.users import get_user_repository
+from bootstrap.users import get_user_service
+from domains.users.application.repository import UserRecord
 from domains.users.domain.errors import InvalidDisplayNameError, UserDeletedError
 from domains.users.domain.user import User
+from domains.users.infrastructure.sql_repository import SQLUserRepository
 from main import app
 
 
@@ -15,16 +17,28 @@ JWT_SECRET = "a" * 32
 ME_URL = "/api/v1/users/me"
 
 
-def test_repository(engine):
+def test_user_repository_leaves_commit_to_caller(engine):
     with Session(engine) as session:
-        repo = get_user_repository(session)
-        assert repo.find_by_id(10000000) is None
-        user = repo.create_guest()
+        repository = SQLUserRepository(session)
+        user_id = repository.insert("민지", "ABC123")
+        assert repository.insert("수민", "ABC123") is None
+        assert repository.find_by_id(user_id) == UserRecord(user_id, "민지", "ABC123")
+        session.rollback()
+
+        persisted = repository.find_by_id(user_id)
+        assert (persisted is not None) == (engine.dialect.name == "cloudflare_d1")
+
+
+def test_user_service_round_trip(engine):
+    with Session(engine) as session:
+        service = get_user_service(session)
+        assert service.find_by_id(10000000) is None
+        user = service.create_guest()
         assert user.id == 10000000
         updated = User(user.id, "수민", user.tag)
-        repo.save(updated)
+        service.save(updated)
     with Session(engine) as session:
-        assert get_user_repository(session).find_by_id(user.id) == updated
+        assert get_user_service(session).find_by_id(user.id) == updated
         assert session.scalar(text("SELECT COUNT(*) FROM users")) == 1
 
 
@@ -40,7 +54,7 @@ def test_failed_statement_and_rollback(engine):
 
 def test_get_user_route(engine):
     with Session(engine) as session:
-        user = get_user_repository(session).create_guest()
+        user = get_user_service(session).create_guest()
 
     with TestClient(app) as client:
         response = client.get(f"/api/v1/users/{user.display_name}%23{user.tag.lower()}")
@@ -55,7 +69,7 @@ def test_get_user_route(engine):
 
 
 def test_create_and_get_user(engine, monkeypatch):
-    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_name", lambda: "졸린 토끼")
+    monkeypatch.setattr("domains.users.application.service.generate_name", lambda: "졸린 토끼")
     with TestClient(app) as client:
         response = client.post("/api/v1/users")
         assert response.status_code == 201
@@ -97,26 +111,26 @@ def test_whitespace_only_names_are_rejected(engine):
 def test_global_tag_collision_and_deleted_user(engine, monkeypatch):
     names = iter(["민지", "수민", "가람"])
     tags = iter(["A1B2C3", "A1B2C3", "123456", "A1B2C3", "ABCDEF"])
-    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_name", names.__next__)
-    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_tag", tags.__next__)
+    monkeypatch.setattr("domains.users.application.service.generate_name", names.__next__)
+    monkeypatch.setattr("domains.users.application.service.generate_tag", tags.__next__)
     with Session(engine) as session:
-        repo = get_user_repository(session)
-        first = repo.create_guest()
-        second = repo.create_guest()
+        service = get_user_service(session)
+        first = service.create_guest()
+        second = service.create_guest()
         assert first.public_id == "민지#A1B2C3"
         assert second.public_id == "수민#123456"
-        assert repo.find_by_public_id("민지#a1B2c3") == first
-        assert repo.find_by_public_id("수민#a1b2c3") is None
-        repo.delete(first.id)
-        third = repo.create_guest()
+        assert service.find_by_public_id("민지#a1B2c3") == first
+        assert service.find_by_public_id("수민#a1b2c3") is None
+        service.delete(first.id)
+        third = service.create_guest()
         assert third.public_id == "가람#ABCDEF"
-        assert repo.find_by_public_id(first.public_id) is None
+        assert service.find_by_public_id(first.public_id) is None
 
 
 def test_user_timestamps_and_soft_delete(engine):
     with Session(engine) as session:
-        repo = get_user_repository(session)
-        user = repo.create_guest()
+        service = get_user_service(session)
+        user = service.create_guest()
         query = text("SELECT * FROM users WHERE id = 10000000")
         created = session.execute(query).one()
         assert created.created_at == created.updated_at
@@ -125,22 +139,22 @@ def test_user_timestamps_and_soft_delete(engine):
         # 초 단위 시계에 의존하지 않도록 과거 시각을 지정한다.
         past = "2000-01-01 00:00:00"
         session.execute(text("UPDATE users SET created_at = :t, updated_at = :t"), {"t": past})
-        repo.save(User(user.id, "수민", user.tag))
+        service.save(User(user.id, "수민", user.tag))
         updated = session.execute(query).one()
         assert updated.created_at == past
         assert updated.updated_at > past
 
         session.execute(text("UPDATE users SET updated_at = :t"), {"t": past})
-        repo.delete(user.id)
+        service.delete(user.id)
         deleted = session.execute(query).one()
         assert deleted.created_at == past
         assert deleted.deleted_at == deleted.updated_at > past
-        assert repo.find_by_id(user.id) is None
+        assert service.find_by_id(user.id) is None
 
         session.execute(text("UPDATE users SET deleted_at = :t, updated_at = :t"), {"t": past})
-        repo.delete(user.id)
+        service.delete(user.id)
         with pytest.raises(UserDeletedError):
-            repo.save(user)
+            service.save(user)
         retained = session.execute(query).one()
         assert retained.deleted_at == retained.updated_at == past
         assert retained.display_name == "수민"
@@ -149,19 +163,14 @@ def test_user_timestamps_and_soft_delete(engine):
         assert client.get(f"/api/v1/users/수민%23{user.tag}").status_code == 404
 
 
-def test_invalid_stored_user_is_a_server_error(engine, monkeypatch):
-    with Session(engine) as session:
-        user = get_user_repository(session).create_guest()
+def test_invalid_stored_user_is_a_server_error(engine):
+    with TestClient(app, base_url="https://game.test", raise_server_exceptions=False) as client:
+        client.post("/api/v1/users")
+        with Session(engine) as session:
+            session.execute(text("UPDATE users SET display_name = '잘못#된 이름'"))
+            session.commit()
 
-    # 기존 스키마에서 공백 이름이 저장된 상황을 재현한다.
-    from domains.users.infrastructure import sql_repository
-
-    def restore_invalid_user(user_id, display_name, tag):
-        return User(user_id, "\t", tag)
-
-    monkeypatch.setattr(sql_repository, "User", restore_invalid_user)
-    with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.get(f"/api/v1/users/{user.display_name}%23{user.tag.lower()}")
+        response = client.get(ME_URL)
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
 
@@ -198,7 +207,7 @@ def test_invalid_guest_sessions(engine):
     )
 
     with Session(engine) as session:
-        get_user_repository(session).create_guest()
+        get_user_service(session).create_guest()
 
     with TestClient(app) as client:
         for token in invalid_tokens:
@@ -218,7 +227,7 @@ def test_new_guest_replaces_cookie_and_deleted_guest_is_denied(engine):
         assert current.json() == second.json()
 
         with Session(engine) as session:
-            get_user_repository(session).delete(10000001)
+            get_user_service(session).delete(10000001)
 
         assert client.get(ME_URL).status_code == 401
 
@@ -235,7 +244,7 @@ def test_local_guest_session_survives_failed_creation(engine):
 
 
 def test_repeated_tag_collisions_do_not_replace_user(engine, monkeypatch):
-    monkeypatch.setattr("domains.users.infrastructure.sql_repository.generate_tag", lambda: "ABC123")
+    monkeypatch.setattr("domains.users.application.service.generate_tag", lambda: "ABC123")
     with TestClient(app, base_url="https://game.test") as client:
         original = client.post("/api/v1/users")
         response = client.post("/api/v1/users")

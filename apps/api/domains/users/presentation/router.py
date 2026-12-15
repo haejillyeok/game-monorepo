@@ -2,7 +2,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from bootstrap.responses import SuccessResponse, error_responses
-from bootstrap.users import CurrentUser, GuestTokensDependency, UserRepositoryDependency
+from bootstrap.users import CurrentUser, GuestTokensDependency, UserServiceDependency
 from domains.users.domain.errors import UserNotFoundError
 from domains.users.infrastructure.guest_tokens import SESSION_SECONDS
 
@@ -39,13 +39,13 @@ def set_guest_cookie(request: Request, response: Response, token: str) -> None:
 
 @router.post("", status_code=201, responses=error_responses(409))
 def create_user(
-    repository: UserRepositoryDependency,
+    service: UserServiceDependency,
     tokens: GuestTokensDependency,
     request: Request,
     response: Response,
     body: CreateUserRequest | None = None,
 ) -> SuccessResponse[UserResponse]:
-    user = repository.create_guest()
+    user = service.create_guest()
     token = tokens.issue(user.id)
 
     set_guest_cookie(request, response, token)
@@ -61,8 +61,8 @@ def get_me(user: CurrentUser, response: Response) -> SuccessResponse[UserRespons
 
 
 @router.get("/{public_id}", responses=error_responses(404))
-def get_user(public_id: str, repository: UserRepositoryDependency) -> SuccessResponse[UserResponse]:
-    user = repository.find_by_public_id(public_id)
+def get_user(public_id: str, service: UserServiceDependency) -> SuccessResponse[UserResponse]:
+    user = service.find_by_public_id(public_id)
 
     if user is None:
         raise UserNotFoundError()

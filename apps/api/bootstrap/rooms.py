@@ -1,14 +1,16 @@
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends
 
 from bootstrap.database import SessionDependency
-from domains.rooms.domain.repository import RoomRepository
+from domains.rooms.application.service import RoomService
 from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
+from storage.transaction import transaction
 
 
-def get_room_repository(session: SessionDependency) -> RoomRepository:
-    return SQLRoomRepository(session)
+def get_room_service(session: SessionDependency) -> RoomService:
+    return RoomService(SQLRoomRepository(session), partial(transaction, session))
 
 
-RoomRepositoryDependency = Annotated[RoomRepository, Depends(get_room_repository)]
+RoomServiceDependency = Annotated[RoomService, Depends(get_room_service)]
