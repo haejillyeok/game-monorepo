@@ -1,6 +1,8 @@
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 
+from bootstrap.auth import require_guest
 from bootstrap.responses import register_error_handlers
+from domains.users.presentation.router import protected_router as account_router
 from domains.users.presentation.router import router as users_router
 
 app = FastAPI(
@@ -12,7 +14,11 @@ app = FastAPI(
 
 register_error_handlers(app)
 
+protected = APIRouter(dependencies=[Depends(require_guest)])
+protected.include_router(account_router)
+
 v1 = APIRouter(prefix="/v1")
+v1.include_router(protected)
 v1.include_router(users_router)
 
 

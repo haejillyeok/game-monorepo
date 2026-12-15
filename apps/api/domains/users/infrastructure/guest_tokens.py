@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from time import time
 
 import jwt
@@ -6,6 +7,12 @@ from domains.users.domain.errors import GuestSessionRequiredError
 from domains.users.domain.user import FIRST_USER_ID, MAX_USER_ID
 
 SESSION_SECONDS = 7 * 24 * 60 * 60
+
+
+@dataclass(frozen=True)
+class GuestSession:
+    user_id: int
+    expires_at: int
 
 
 class GuestTokens:
@@ -18,13 +25,16 @@ class GuestTokens:
 
         return jwt.encode(claims, self._key, algorithm="HS256")
 
-    def verify(self, token: str) -> int:
+    def verify(self, token: str | None) -> GuestSession:
+        if not token:
+            raise GuestSessionRequiredError()
+
         try:
             claims = jwt.decode(
                 token, self._key, algorithms=["HS256"],
                 options={"require": ["sub", "iat", "exp"]},
             )
-        except jwt.InvalidTokenError as exc:
+        except (jwt.InvalidTokenError, TypeError, OverflowError) as exc:
             raise GuestSessionRequiredError() from exc
 
         subject = claims["sub"]
@@ -35,4 +45,6 @@ class GuestTokens:
         user_id = int(subject)
         if not FIRST_USER_ID <= user_id <= MAX_USER_ID:
             raise GuestSessionRequiredError()
-        return user_id
+        if type(claims["exp"]) is not int or type(claims["iat"]) is not int:
+            raise GuestSessionRequiredError()
+        return GuestSession(user_id, claims["exp"])
