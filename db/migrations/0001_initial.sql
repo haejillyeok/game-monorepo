@@ -13,3 +13,16 @@ CREATE TABLE users (
 );
 
 INSERT INTO sqlite_sequence (name, seq) VALUES ('users', 9999999);
+
+CREATE TABLE rooms (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'playing', 'finished', 'closed')),
+    members TEXT NOT NULL CHECK (json_type(members) = 'array'),
+    ready_guests TEXT NOT NULL CHECK (json_type(ready_guests) = 'array'),
+    password_hash TEXT,
+    version INTEGER NOT NULL CHECK (version >= 1),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT
+);
