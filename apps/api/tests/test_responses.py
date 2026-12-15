@@ -10,6 +10,12 @@ from domains.users.domain.errors import UserErrorCode
 from main import app
 
 
+@pytest.fixture(autouse=True)
+def skip_room_recovery(monkeypatch):
+    """응답 단위 테스트에서는 개발 DB의 객실을 읽지 않는다."""
+    monkeypatch.setattr("bootstrap.presence.recover", lambda presence: None)
+
+
 def test_invalid_request_omits_input(caplog):
     app.dependency_overrides[get_user_service] = lambda: object()
     try:

@@ -1,9 +1,11 @@
 from functools import partial
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 
 from bootstrap.database import SessionDependency
+from bootstrap.users import UserServiceDependency
+from domains.rooms.application.query import RoomQueryService
 from domains.rooms.application.service import RoomService
 from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
 from storage.transaction import transaction
@@ -14,3 +16,12 @@ def get_room_service(session: SessionDependency) -> RoomService:
 
 
 RoomServiceDependency = Annotated[RoomService, Depends(get_room_service)]
+
+
+def get_room_query_service(
+    request: Request, rooms: RoomServiceDependency, users: UserServiceDependency,
+) -> RoomQueryService:
+    return RoomQueryService(rooms, users, request.state.presence)
+
+
+RoomQueryDependency = Annotated[RoomQueryService, Depends(get_room_query_service)]

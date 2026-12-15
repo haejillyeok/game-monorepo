@@ -1,0 +1,160 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
+from domains.users.infrastructure.sql_repository import SQLUserRepository
+from main import app
+
+ROOMS = "/api/v1/rooms"
+
+
+@pytest.fixture
+def players(engine):
+    with (
+        TestClient(app, base_url="https://game.test") as host,
+        TestClient(app, base_url="https://game.test") as guest,
+    ):
+        for client in (host, guest):
+            assert client.post("/api/v1/users").status_code == 201
+        yield host, guest
+
+
+def assert_error(response, status, code):
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+
+
+def test_room_lifecycle(players):
+    host, guest = players
+    owner = host.get("/api/v1/users/me").json()["data"]
+    visitor = guest.get("/api/v1/users/me").json()["data"]
+    created = host.post(ROOMS, json={"name": " 별관 ", "password": "달빛"})
+    assert created.status_code == 201
+    room = created.json()["data"]
+    assert room == {
+        "id": room["id"], "name": "별관", "status": "waiting", "is_private": True,
+        "members": [{**owner, "is_host": True, "ready": False}],
+    }
+
+    url = f"{ROOMS}/{room['id']}"
+    assert_error(guest.get(url), 409, "ROOM_NOT_MEMBER")
+    assert host.patch(url, json={"name": "본관"}).status_code == 204
+    assert_error(guest.post(f"{url}/join"), 422, "ROOM_INVALID_PASSWORD")
+    assert guest.post(f"{url}/join", json={"password": "달빛"}).status_code == 204
+    assert_error(guest.patch(url, json={"password": None}), 409, "ROOM_HOST_REQUIRED")
+    assert_error(guest.post(f"{url}/start"), 409, "ROOM_HOST_REQUIRED")
+    assert_error(host.put(f"{url}/ready", json={"ready": True}), 409, "ROOM_GUEST_REQUIRED")
+
+    for ready in (True, False, True):
+        assert guest.put(f"{url}/ready", json={"ready": ready}).status_code == 204
+        detail = host.get(url)
+        assert detail.headers["cache-control"] == "no-store"
+        assert detail.json()["data"] == {
+            **room, "name": "본관",
+            "members": [*room["members"], {**visitor, "is_host": False, "ready": ready}],
+        }
+        if not ready:
+            assert_error(host.post(f"{url}/start"), 409, "ROOM_NOT_READY")
+
+    assert host.post(f"{url}/start").status_code == 204
+    playing = guest.get(url).json()["data"]
+    assert playing["status"] == "playing"
+    assert not any(member["ready"] for member in playing["members"])
+    assert_error(host.post(f"{url}/start"), 409, "ROOM_NOT_WAITING")
+    assert guest.post(f"{url}/leave").status_code == 204
+    assert host.get(url).json()["data"]["status"] == "finished"
+    assert host.post(f"{url}/leave").status_code == 204
+    assert_error(host.get(url), 404, "ROOM_NOT_FOUND")
+
+
+def test_password_and_host_changes(players):
+    host, guest = players
+    room = host.post(ROOMS, json={"name": "별관"}).json()["data"]
+    url = f"{ROOMS}/{room['id']}"
+    assert host.patch(url, json={"password": "별빛"}).status_code == 204
+    assert_error(guest.post(f"{url}/join", json={"password": "달빛"}), 422, "ROOM_INVALID_PASSWORD")
+    assert host.patch(url, json={"password": None}).status_code == 204
+    assert guest.post(f"{url}/join").status_code == 204
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert host.post(f"{url}/leave").status_code == 204
+
+    detail = guest.get(url).json()["data"]
+    assert detail["is_private"] is False
+    assert detail["name"] == "별관"
+    assert detail["members"] == [
+        {**guest.get("/api/v1/users/me").json()["data"], "is_host": True, "ready": False}
+    ]
+
+
+def test_authentication_and_input_validation(players):
+    host, guest = players
+    assert_error(host.post(ROOMS, json={"name": " "}), 422, "ROOM_INVALID_NAME")
+    assert_error(host.post(ROOMS, json={"name": "방", "host_id": 1}), 422, "INVALID_REQUEST")
+    assert_error(host.patch(f"{ROOMS}/missing", json={}), 422, "INVALID_REQUEST")
+    assert_error(host.put(f"{ROOMS}/missing/ready", json={"ready": "false"}), 422, "INVALID_REQUEST")
+    assert_error(host.post(f"{ROOMS}/missing/join"), 404, "ROOM_NOT_FOUND")
+
+    guest.cookies.clear()
+    assert_error(guest.post(ROOMS, json={"name": "방"}), 401, "USER_SESSION_REQUIRED")
+    assert_error(guest.get(f"{ROOMS}/missing"), 401, "USER_SESSION_REQUIRED")
+
+
+def test_settings_validation_and_combined_update(players):
+    host, _ = players
+    room = host.post(ROOMS, json={"name": "별관"}).json()["data"]
+    url = f"{ROOMS}/{room['id']}"
+    for body, field in [
+        ({"name": 123}, "name"),
+        ({"name": None, "password": "달빛"}, "name"),
+        ({"password": False}, "password"),
+    ]:
+        response = host.patch(url, json=body)
+        assert_error(response, 422, "INVALID_REQUEST")
+        assert response.json()["error"]["fields"] == [f"body.{field}"]
+
+    assert host.patch(url, json={"name": "본관", "password": "달빛"}).status_code == 204
+    assert host.get(url).json()["data"] == {**room, "name": "본관", "is_private": True}
+
+
+def test_join_limits_and_conflict(players, monkeypatch):
+    host, guest = players
+    room = host.post(ROOMS, json={"name": "별관"}).json()["data"]
+    url = f"{ROOMS}/{room['id']}"
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLRoomRepository, "update", lambda self, record: False)
+        assert_error(guest.post(f"{url}/join"), 409, "ROOM_VERSION_CONFLICT")
+
+    assert guest.post(f"{url}/join").status_code == 204
+    assert_error(guest.post(f"{url}/join"), 409, "ROOM_ALREADY_JOINED")
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    with TestClient(app, base_url="https://game.test") as visitor:
+        for _ in range(2):
+            visitor.post("/api/v1/users")
+            assert visitor.post(f"{url}/join").status_code == 204
+            assert visitor.put(f"{url}/ready", json={"ready": True}).status_code == 204
+        visitor.post("/api/v1/users")
+        assert_error(visitor.post(f"{url}/join"), 409, "ROOM_FULL")
+        assert host.post(f"{url}/start").status_code == 204
+        assert_error(visitor.post(f"{url}/join"), 409, "ROOM_NOT_WAITING")
+
+
+def test_room_detail_batches_profiles_in_join_order(players, monkeypatch):
+    host, guest = players
+    room = host.post(ROOMS, json={"name": "별관"}).json()["data"]
+    url = f"{ROOMS}/{room['id']}"
+    with TestClient(app, base_url="https://game.test") as other:
+        other_profile = other.post("/api/v1/users").json()["data"]
+        assert other.post(f"{url}/join").status_code == 204
+    assert guest.post(f"{url}/join").status_code == 204
+
+    calls = []
+    find_by_ids = SQLUserRepository.find_by_ids
+
+    def record_lookup(repository, ids):
+        calls.append(ids)
+        return find_by_ids(repository, ids)
+
+    monkeypatch.setattr(SQLUserRepository, "find_by_ids", record_lookup)
+    members = host.get(url).json()["data"]["members"]
+    assert calls == [(10000002, 10000001)]
+    assert members[1]["public_id"] == other_profile["public_id"]

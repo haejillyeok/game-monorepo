@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from domains.rooms.application.mapper import restore_room, room_record
 from domains.rooms.application.repository import RoomRepository
 from domains.rooms.domain.errors import RoomNotFoundError, RoomVersionConflictError
-from domains.rooms.domain.room import Room
+from domains.rooms.domain.room import KEEP_PASSWORD, Room
 from domains.transaction import Transaction
 
 
@@ -12,6 +12,10 @@ class RoomService:
     def __init__(self, repository: RoomRepository, transaction: Transaction):
         self.repository = repository
         self.transaction = transaction
+
+    def require_no_transaction(self) -> None:
+        if self.repository.in_transaction():
+            raise RuntimeError("DB 트랜잭션을 종료한 뒤 객실 잠금을 획득해야 합니다.")
 
     def find_by_id(self, room_id: str) -> Room | None:
         record = self.repository.find_by_id(room_id)
@@ -39,9 +43,12 @@ class RoomService:
         with self._edit(room_id) as room:
             room.start(user_id)
 
-    def configure(self, room_id: str, user_id: int, name: str, *, password: str | None) -> None:
+    def configure(
+        self, room_id: str, user_id: int, name: str | None = None,
+        *, password: str | None | KEEP_PASSWORD = KEEP_PASSWORD,
+    ) -> None:
         with self._edit(room_id) as room:
-            room.configure(user_id, name, password=password)
+            room.configure(user_id, room.name if name is None else name, password=password)
 
     @contextmanager
     def _edit(self, room_id: str) -> Generator[Room]:

@@ -1,12 +1,14 @@
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict
 
+from bootstrap.auth import CurrentUser
 from bootstrap.responses import SuccessResponse, error_responses
-from bootstrap.users import CurrentUser, GuestTokensDependency, UserServiceDependency
+from bootstrap.users import GuestTokensDependency, UserServiceDependency
 from domains.users.domain.errors import UserNotFoundError
 from domains.users.infrastructure.guest_tokens import SESSION_SECONDS
 
 router = APIRouter(prefix="/users", tags=["users"], responses=error_responses(422, 500))
+protected_router = APIRouter(prefix="/users", tags=["users"], responses=error_responses(422, 500))
 
 
 class CreateUserRequest(BaseModel):
@@ -53,7 +55,7 @@ def create_user(
     return SuccessResponse(data=UserResponse.model_validate(user))
 
 
-@router.get("/me", responses=error_responses(401))
+@protected_router.get("/me", responses=error_responses(401))
 def get_me(user: CurrentUser, response: Response) -> SuccessResponse[UserResponse]:
     response.headers["Cache-Control"] = "no-store"
 

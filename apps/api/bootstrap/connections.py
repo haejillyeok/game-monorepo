@@ -1,0 +1,43 @@
+import asyncio
+from contextlib import asynccontextmanager
+
+from anyio import CancelScope
+from fastapi import WebSocket
+from sqlalchemy.orm import Session
+
+from bootstrap.rooms import get_room_service
+from domains.rooms.application.coordinator import RoomCoordinator
+from domains.rooms.application.presence import Membership, RoomPresence
+from storage.database import get_engine
+
+
+def attach(presence: RoomPresence, key: Membership, token: object) -> bool:
+    with Session(get_engine()) as session:
+        return RoomCoordinator(get_room_service(session), presence).attach(key, token)
+
+
+@asynccontextmanager
+async def room_connection(socket: WebSocket, key: Membership):
+    presence = socket.state.presence
+    token = object()
+    # 인증 만료로 작업이 취소돼도 등록 중인 스레드가 끝난 뒤 토큰을 제거한다.
+    pending = asyncio.create_task(asyncio.to_thread(attach, presence, key, token))
+    try:
+        attached = await asyncio.shield(pending)
+    except asyncio.CancelledError:
+        with CancelScope(shield=True):
+            if await pending:
+                await asyncio.to_thread(presence.detach, key, token)
+        raise
+
+    if not attached:
+        await socket.close(code=1008)
+        yield None
+        return
+
+    try:
+        await socket.accept()
+        yield token
+    finally:
+        with CancelScope(shield=True):
+            await asyncio.to_thread(presence.detach, key, token)
