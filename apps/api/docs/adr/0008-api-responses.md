@@ -6,13 +6,13 @@
 
 업무 API의 JSON 응답은 성공하면 `data`, 실패하면 `error`만 최상위에 둔다. 상태 확인용 `/api/v1/health`는 기존 응답 `{"status":"ok"}`를 유지한다. 본문이 없는 응답과 문서 경로에는 이 구조를 적용하지 않는다.
 
-사용자 생성에 성공하면 HTTP 201과 함께 [공개 필드](../../domains/users/presentation/router.py)만 반환한다.
+사용자 생성에 성공하면 HTTP 201과 함께 [공개 필드](0011-user-identity.md)만 반환한다.
 
 ```json
 {"data":{"display_name":"졸린 토끼","tag":"A1B2C3","public_id":"졸린 토끼#A1B2C3"}}
 ```
 
-사용자를 찾지 못하면 HTTP 404를 반환한다. 삭제한 사용자도 같은 응답을 받는다.
+공개 ID 조회 시 삭제된 사용자와 존재하지 않는 사용자는 같은 오류를 반환한다.
 
 ```json
 {"error":{"code":"USER_NOT_FOUND","detail":"사용자를 찾을 수 없습니다."}}
@@ -33,7 +33,7 @@
 
 ## 입력 검증과 데이터 복원
 
-사용자가 보낸 표시 이름이 유효하지 않으면 422로 응답한다. [저장소](../../domains/users/infrastructure/sql_repository.py)가 기존 데이터를 복원하다 같은 검증에 실패하면 원인을 보존한 채 내부 예외로 변환한다. 이때 클라이언트에는 500과 `INTERNAL_ERROR`만으로 실패 원인을 구분할 수 있도록 공통 서버 오류 응답을 보낸다.
+[사용자 서비스](../../domains/users/application/service.py)가 저장된 데이터를 복원하다 검증에 실패하면 원인을 보존한 채 내부 오류로 변환한다. 클라이언트에는 공통 서버 오류만 반환한다.
 
 | 상황 | HTTP 상태 | 코드 |
 | --- | --- | --- |

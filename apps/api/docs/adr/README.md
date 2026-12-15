@@ -1,5 +1,7 @@
 # FastAPI 아키텍처 결정 기록
 
+도메인 용어와 게임 규칙은 [끝말잇기 결정 기록](../../../../docs/adr/README.md)에서 관리한다.
+
 | 번호 | 결정 | 상태와 후속 기록 |
 | --- | --- | --- |
 | 0001 | [FastAPI 의존성 조립](0001-dependency-management.md) | 채택, [0012](0012-application-services.md) 참고 |
@@ -11,9 +13,9 @@
 | 0007 | [테이블의 시간 기록과 소프트 삭제](0007-table-timestamps.md) | 채택 |
 | 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | 채택, [0011](0011-user-identity.md) 참고 |
-| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | 채택, [0012](0012-application-services.md) 참고 |
+| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | 채택, [0012](0012-application-services.md)와 [0013](0013-transaction-ownership.md)의 객실 변경 규칙 통합 |
 | 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0012 | [저장소와 애플리케이션 서비스의 책임](0012-application-services.md) | 채택, [0013](0013-transaction-ownership.md) 참고 |
-| 0013 | [트랜잭션 소유권과 객실 변경](0013-transaction-ownership.md) | 채택 |
+| 0013 | [트랜잭션 소유권](0013-transaction-ownership.md) | 채택 |
 
 새 결정은 다음 번호의 문서로 추가한다. 기존 결정을 대체하면 이 표에서 이전 기록과 후속 기록을 연결한다.
