@@ -4,14 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bootstrap.responses import PublicErrorCode
-from bootstrap.users import get_user_repository
+from bootstrap.users import get_user_service
 from domains.errors import DomainError, ErrorKind
 from domains.users.domain.errors import UserErrorCode
 from main import app
 
 
 def test_invalid_request_omits_input(caplog):
-    app.dependency_overrides[get_user_repository] = lambda: object()
+    app.dependency_overrides[get_user_service] = lambda: object()
     try:
         with TestClient(app) as client:
             response = client.post("/api/v1/users", json={"display_name": ["private"]})
@@ -27,7 +27,7 @@ def test_invalid_request_omits_input(caplog):
             }
         }
     finally:
-        del app.dependency_overrides[get_user_repository]
+        del app.dependency_overrides[get_user_service]
 
 
 def test_routing_errors():
@@ -48,7 +48,7 @@ def test_unexpected_error_hides_details(caplog):
         except ConnectionError as cause:
             raise RuntimeError("storage unavailable") from cause
 
-    app.dependency_overrides[get_user_repository] = unavailable
+    app.dependency_overrides[get_user_service] = unavailable
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
             response = client.get("/api/v1/users/test")
@@ -67,7 +67,7 @@ def test_unexpected_error_hides_details(caplog):
             "error": {"code": "INTERNAL_ERROR", "detail": "서버에서 오류가 발생했습니다."}
         }
     finally:
-        del app.dependency_overrides[get_user_repository]
+        del app.dependency_overrides[get_user_service]
 
 
 def test_openapi_response_models():
@@ -88,7 +88,7 @@ def test_openapi_response_models():
 
 @pytest.mark.parametrize("content", [b"{", b"\xff"])
 def test_invalid_body_without_field_location(content):
-    app.dependency_overrides[get_user_repository] = lambda: object()
+    app.dependency_overrides[get_user_service] = lambda: object()
     try:
         with TestClient(app) as client:
             response = client.post(
@@ -99,7 +99,7 @@ def test_invalid_body_without_field_location(content):
             "error": {"code": "INVALID_REQUEST", "detail": "요청 형식을 확인해 주세요."}
         }
     finally:
-        del app.dependency_overrides[get_user_repository]
+        del app.dependency_overrides[get_user_service]
 
 
 def test_error_codes_are_unique():
