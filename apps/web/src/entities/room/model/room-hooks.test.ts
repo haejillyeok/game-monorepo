@@ -121,3 +121,15 @@ test("서버 오류가 반복되면 두 번만 재시도한다", async () => {
   expect(sockets).toHaveLength(3);
   expect(result.current.state).toBe("offline");
 });
+
+test("통신 장애로 재시도한 횟수는 연속 서버 오류에 포함하지 않는다", async () => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  for (const [code, delay] of [[1011, 300], [1006, 700], [1011, 1500], [1011, 2500]]) {
+    act(() => sockets.at(-1)?.onclose?.({ code }));
+    await tick(delay);
+  }
+  expect(sockets).toHaveLength(5);
+  act(() => sockets.at(-1)?.onmessage?.({ data: JSON.stringify({ type: "room.snapshot", data: room }) }));
+  expect(result.current.state).toBe("online");
+});
