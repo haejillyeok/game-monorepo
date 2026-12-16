@@ -25,6 +25,7 @@ export function useRoomConnection(id: string) {
     let close: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout>;
     let retries = 0;
+    let consecutiveServerErrors = 0;
     let since = Date.now();
 
     function retry(code: number) {
@@ -32,8 +33,9 @@ export function useRoomConnection(id: string) {
       clearTimeout(timer);
       close?.();
       close = undefined;
+      consecutiveServerErrors = code === 1011 ? consecutiveServerErrors + 1 : 0;
       const delay = delays[retries];
-      if (delay === undefined || Date.now() - since + delay >= 9500 || (code === 1011 && retries >= 2)) {
+      if (delay === undefined || Date.now() - since + delay >= 9500 || consecutiveServerErrors > 2) {
         setState("offline");
         return;
       }
@@ -50,6 +52,7 @@ export function useRoomConnection(id: string) {
         close = watchRoom(id, snapshot => {
           clearTimeout(timer);
           retries = 0;
+          consecutiveServerErrors = 0;
           setRoom(snapshot);
           setState("online");
         }, code => {

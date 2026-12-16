@@ -79,6 +79,30 @@ def test_d1_confirm_lost_write_without_repeating_it(client, engine, monkeypatch,
 
 
 @pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_reconnect_before_sweep_notifies_host_of_unconfirmed_join(client, engine, monkeypatch):
+    monkeypatch.setattr("bootstrap.presence.sweep", lambda _: None)
+    room_id = create(client)
+    presence = client.app_state["presence"]
+    events = []
+    presence.attach((room_id, 10000000), lambda: events.append(room_id))
+
+    client.post("/api/v1/users")
+    lose_response(monkeypatch, "UPDATE rooms", fail_read=True)
+    assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
+
+    key = room_id, 10000001
+    with Session(engine) as session:
+        coordinator = RoomCoordinator(get_room_service(session), presence)
+        assert coordinator.attach(key, lambda: None)
+
+    sweep(presence)
+    sweep(presence)
+    assert events == [room_id]
+    assert key not in presence.pending
+    assert presence.get(key).deadline is None
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
 def test_d1_unconfirmed_join_expires_even_if_first_check_failed(client, engine, monkeypatch):
     now = 0
     presence = client.app_state["presence"]

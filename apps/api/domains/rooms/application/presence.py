@@ -83,6 +83,7 @@ class RoomPresence:
 
     def restore(self, key: Membership):
         if self.get(key) is None:
+            # 먼저 재접속해도 저장 결과를 확인하고 다른 참가자에게 알릴 때까지 pending을 유지한다.
             pending = self.pending.get(key)
             deadline = pending.deadline if pending and pending.entering else self.restart_deadline
             self.expect(key, deadline)
@@ -92,7 +93,6 @@ class RoomPresence:
         if deadline is None:
             deadline = self.clock() + CONNECT_SECONDS
         members[key[1]] = Connection(deadline=deadline)
-        self.pending.pop(key, None)
 
     def expired(self, key: Membership) -> bool:
         state = self.get(key)

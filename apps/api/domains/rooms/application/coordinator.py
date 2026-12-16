@@ -117,6 +117,7 @@ class RoomCoordinator:
                 raise
         else:
             if entering:
+                self.presence.pending.pop(key, None)
                 self.presence.expect(key)
             else:
                 self.presence.forget(key)

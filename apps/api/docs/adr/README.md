@@ -1,33 +1,48 @@
 # FastAPI 아키텍처 결정 기록
 
-도메인 용어와 게임 규칙은 [끝말잇기 결정 기록](../../../../docs/adr/README.md)에서 관리한다.
+게임 규칙은 [끝말잇기 결정 기록](../../../../docs/adr/README.md), 브라우저 동작은 [웹 결정 기록](../../../web/docs/adr/README.md)에서 관리한다. 아래 표는 채택한 결정을 주제별로 묶었다.
 
-| 번호 | 결정 | 상태와 후속 기록 |
+## 요청 처리와 게스트 인증
+
+| 번호 | 결정 | 후속 기록 |
 | --- | --- | --- |
-| 0001 | [FastAPI 의존성 조립](0001-dependency-management.md) | 채택, [0012](0012-application-services.md) 참고 |
-| 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | 채택 |
-| 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | 채택, [0024](0024-room-batch.md), [0010](0010-room-storage.md), [0012](0012-application-services.md) 참고 |
-| 0004 | [API 환경 설정과 기본값 관리](0004-runtime-settings.md) | 채택 |
-| 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | 채택, [0022](0022-database-erd.md) 참고 |
-| 0006 | [도메인 객체를 통한 상태 관리](0006-domain-state.md) | 채택, [0012](0012-application-services.md) 참고 |
-| 0007 | [테이블의 시간 기록과 소프트 삭제](0007-table-timestamps.md) | 채택, 참가자 테이블 예외는 [0023](0023-room-members.md) 참고 |
-| 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | 채택, [0012](0012-application-services.md) 참고 |
-| 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | 채택, [0011](0011-user-identity.md), [0015](0015-guest-auth.md) 참고 |
-| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | 채택, [0012](0012-application-services.md)와 [0013](0013-transaction-ownership.md)의 객실 변경 규칙 통합, 참가자 저장은 [0023](0023-room-members.md)으로 변경 |
-| 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | 채택, [0012](0012-application-services.md) 참고 |
-| 0012 | [저장소와 애플리케이션 서비스의 책임](0012-application-services.md) | 채택, [0013](0013-transaction-ownership.md) 참고 |
-| 0013 | [트랜잭션 소유권](0013-transaction-ownership.md) | 채택, [0017](0017-top-down-locking.md) 참고 |
-| 0014 | [객실 연결 관리와 만료 처리](0014-room-presence.md) | 채택, 0002, 0009, 0010 후속, [0015](0015-guest-auth.md), [0016](0016-room-coordination.md) 참고, [0025](0025-lobby-list.md) 참고 |
-| 0015 | [HTTP와 WebSocket의 공통 게스트 인증](0015-guest-auth.md) | 채택, [0016](0016-room-coordination.md) 참고 |
-| 0016 | [객실 변경과 접속 기한 확인](0016-room-coordination.md) | 채택, [0017](0017-top-down-locking.md), [0018](0018-room-availability.md) 참고, [0025](0025-lobby-list.md) 참고 |
-| 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | 채택, [0018](0018-room-availability.md) 참고 |
-| 0018 | [객실 복구와 이용 가능 여부](0018-room-availability.md) | 채택, [0019](0019-room-recovery.md) 참고 |
-| 0019 | [저장 결과 확인과 격리 객실 운영](0019-room-recovery.md) | 채택 |
-| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | 채택, 0014와 0016 후속 |
-| 0021 | [객실 변경 결과 확인과 상태 공유](0021-room-sync-recovery.md) | 채택, 0019와 0020 후속 |
-| 0022 | [데이터베이스 ERD 관리](0022-database-erd.md) | 채택, 0005 후속 |
-| 0023 | [객실 참가자 저장](0023-room-members.md) | 채택, 0007과 0010 후속, [0024](0024-room-batch.md) 참고 |
-| 0024 | [객실과 참가자의 일괄 저장](0024-room-batch.md) | 채택, 0003과 0023 후속 |
-| 0025 | [로비의 진행 중 객실 표시](0025-lobby-list.md) | 채택 |
+| 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | [0014 WebSocket](0014-room-presence.md) |
+| 0004 | [API 환경 설정과 기본값 관리](0004-runtime-settings.md) | [0009 서명 키](0009-guest-session.md) |
+| 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | [0012 복원 오류](0012-application-services.md) |
+| 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | [0011 사용자 ID](0011-user-identity.md), [0015 공통 인증](0015-guest-auth.md) |
+| 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | [0012 서비스 책임](0012-application-services.md) |
+| 0012 | [의존성 조립과 계층별 책임](0012-application-services.md) | [0013 트랜잭션](0013-transaction-ownership.md) |
+| 0015 | [HTTP와 WebSocket의 공통 게스트 인증](0015-guest-auth.md) | [0017 커넥션 반납 시점](0017-top-down-locking.md) |
 
-새 결정은 다음 번호의 문서로 추가한다. 기존 결정을 대체하면 이 표에서 이전 기록과 후속 기록을 연결한다.
+## 데이터베이스와 저장
+
+| 번호 | 결정 | 후속 기록 |
+| --- | --- | --- |
+| 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | [0013 트랜잭션](0013-transaction-ownership.md), [0024 D1 배치](0024-room-batch.md) |
+| 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | [0022 ERD](0022-database-erd.md) |
+| 0007 | [테이블의 시간 기록과 소프트 삭제](0007-table-timestamps.md) | [0023 참가자 물리 삭제](0023-room-members.md) |
+| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | [0014 객실 변경](0014-room-presence.md), [0023 참가자 분리](0023-room-members.md) |
+| 0013 | [트랜잭션 소유권](0013-transaction-ownership.md) | [0017 잠금 순서](0017-top-down-locking.md) |
+| 0022 | [데이터베이스 ERD 관리](0022-database-erd.md) | |
+| 0023 | [객실 참가자 저장](0023-room-members.md) | [0024 일괄 저장](0024-room-batch.md) |
+| 0024 | [객실과 참가자의 일괄 저장](0024-room-batch.md) | |
+
+## 로비와 객실 운영
+
+| 번호 | 결정 | 후속 기록 |
+| --- | --- | --- |
+| 0014 | [객실 연결과 접속 기한 관리](0014-room-presence.md) | [0015 인증](0015-guest-auth.md), [0017 잠금](0017-top-down-locking.md), [0020 동기화](0020-room-snapshots.md), [0025 로비](0025-lobby-list.md) |
+| 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | [0018 복구](0018-room-availability.md), [0019 저장 결과 확인](0019-room-recovery.md) |
+| 0018 | [객실 복구와 격리, 운영자 폐쇄](0018-room-availability.md) | [0025 후보 제외](0025-lobby-list.md) |
+| 0019 | [D1 응답 유실 후 객실 저장 결과 확인](0019-room-recovery.md) | [0020 변경 알림](0020-room-snapshots.md), [0024 일괄 저장](0024-room-batch.md) |
+| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | |
+| 0025 | [로비 목록과 빠른 입장](0025-lobby-list.md) | |
+
+## 통합 이력
+
+- 0001 의존성 조립과 0006 도메인 상태 관리는 [0012](0012-application-services.md)에 통합했다.
+- 0016의 변경 전 만료 처리는 [0014](0014-room-presence.md), 인증 세션은 [0015](0015-guest-auth.md), 복구는 [0018](0018-room-availability.md), 목록과 빠른 입장은 [0025](0025-lobby-list.md)에 통합했다.
+- 0019의 재시작과 격리 객실 운영은 [0018](0018-room-availability.md)에 모았다.
+- 0021의 저장 결과 확인은 [0019](0019-room-recovery.md), 스냅샷 공유는 [0020](0020-room-snapshots.md)에 통합했다.
+
+새 결정은 다음 번호로 기록한다. 기존 결정을 바꾸면 이전 기록의 후속 기록 칸에 새 문서를 연결한다.
