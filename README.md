@@ -6,6 +6,8 @@ Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
 
 [사용자 분기 흐름도 생성과 관리](docs/flows/README.md)
 
+[웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)
+
 ## 로컬 실행
 
 mise와 GNU Make를 설치한 뒤 저장소 루트에서 실행합니다.

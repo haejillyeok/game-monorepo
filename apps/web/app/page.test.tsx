@@ -1,45 +1,50 @@
-import { renderToStaticMarkup } from "react-dom/server";
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { enterLobby } from "./guest";
 import Home from "./page";
 
-afterEach(() => vi.unstubAllGlobals());
-
-test("첫 화면은 입장 요청 없이 호텔과 입장 버튼을 표시한다", () => {
-  const request = vi.fn();
-  vi.stubGlobal("fetch", request);
-  const html = renderToStaticMarkup(<Home />);
-
-  expect(html).toContain('alt="호텔 해질녘"');
-  expect(html).toMatch(/<button[^>]*>.*alt="바로 입장"/);
-  expect(request).not.toHaveBeenCalled();
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
 const guest = { data: { public_id: "졸린 토끼#A1B2C3" } };
 
-test("기존 게스트는 그대로 입장한다", async () => {
-  const request = vi.fn().mockResolvedValue(Response.json(guest));
+test("입장 전에는 요청하지 않고 응답을 기다리는 동안 중복 클릭을 막는다", async () => {
+  const lookup = Promise.withResolvers<Response>();
+  const request = vi.fn().mockReturnValue(lookup.promise);
   vi.stubGlobal("fetch", request);
+  render(<Home />);
 
-  await expect(enterLobby()).resolves.toBe(guest.data.public_id);
-  expect(request).toHaveBeenCalledExactlyOnceWith("/api/v1/users/me", expect.anything());
-});
+  expect(screen.getByRole("heading", { name: "호텔 해질녘" })).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
 
-test("인증 실패 시 게스트를 한 번 생성한다", async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce(new Response(null, { status: 401 }))
-    .mockResolvedValueOnce(Response.json(guest, { status: 201 }));
-  vi.stubGlobal("fetch", request);
-
-  await expect(enterLobby()).resolves.toBe(guest.data.public_id);
-  expect(request).toHaveBeenCalledTimes(2);
-  expect(request).toHaveBeenLastCalledWith("/api/v1/users", expect.objectContaining({ method: "POST" }));
-});
-
-test("조회 장애가 발생하면 게스트를 만들지 않는다", async () => {
-  const request = vi.fn().mockResolvedValue(new Response(null, { status: 500 }));
-  vi.stubGlobal("fetch", request);
-
-  await expect(enterLobby()).rejects.toThrow();
+  fireEvent.click(screen.getByRole("button", { name: "바로 입장" }));
+  const pending = screen.getByRole("button", { name: "입장 중" });
+  expect(pending.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(pending);
   expect(request).toHaveBeenCalledTimes(1);
+
+  lookup.resolve(Response.json(guest));
+  await screen.findByRole("heading", { name: "로비" });
+  expect(screen.getByText(guest.data.public_id)).toBeTruthy();
+});
+
+test("생성이 실패하면 오류를 알리고 재시도할 때 세션부터 다시 확인한다", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { code: "USER_SESSION_REQUIRED" } }, { status: 401 }))
+    .mockRejectedValueOnce(new TypeError("연결 끊김"))
+    .mockResolvedValueOnce(Response.json(guest));
+  vi.stubGlobal("fetch", request);
+  render(<Home />);
+
+  fireEvent.click(screen.getByRole("button", { name: "바로 입장" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "바로 입장" }));
+
+  await screen.findByRole("heading", { name: "로비" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/users/me", "/api/v1/users", "/api/v1/users/me",
+  ]);
 });
