@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError } from "../../../shared/api";
+import { ApiError, RoomErrorCode } from "../../../shared/api";
 import { getRoom, leaveRoom, watchRoom } from "../api/rooms";
 import type { RoomDetail } from "./room";
 
@@ -9,7 +9,7 @@ const delays = [300, 700, 1500, 2500];
 function terminal(error: unknown) {
   if (!(error instanceof ApiError)) return;
   if (error.status === 401) return "expired";
-  if (error.code === "ROOM_NOT_MEMBER" || error.code === "ROOM_NOT_FOUND") return "left";
+  if (error.code === RoomErrorCode.RoomNotMember || error.code === RoomErrorCode.RoomNotFound) return "left";
 }
 
 export function useRoomConnection(id: string) {

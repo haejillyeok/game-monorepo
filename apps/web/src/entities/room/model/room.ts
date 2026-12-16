@@ -1,18 +1,8 @@
-export type RoomSummary = {
-  id: string;
-  name: string;
-  status: "waiting" | "playing";
-  joined: boolean;
-  member_count: number;
-  is_private: boolean;
-};
+import type { RoomSnapshot, RoomSummary as ApiRoomSummary } from "../../../shared/api";
 
-export type RoomDetail = {
-  id: string;
-  name: string;
-  status: RoomSummary["status"] | "finished";
-  members: { public_id: string; is_host: boolean; ready: boolean }[];
-};
+export type RoomSummary = ApiRoomSummary & { status: "waiting" | "playing" };
+
+export type RoomDetail = RoomSnapshot["data"] & { status: RoomSummary["status"] | "finished" };
 
 export const capacity = 4;
 

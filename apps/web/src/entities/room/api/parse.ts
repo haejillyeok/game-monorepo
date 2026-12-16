@@ -28,8 +28,10 @@ export function roomList(data: unknown): RoomSummary[] {
 function detail(value: unknown): value is RoomDetail {
   return record(value) && isRoomId(value.id) && text(value.name)
     && (value.status === "waiting" || value.status === "playing" || value.status === "finished")
+    && typeof value.is_private === "boolean"
     && Array.isArray(value.members) && value.members.length > 0 && value.members.length <= capacity
     && value.members.every(member => record(member) && text(member.public_id)
+      && text(member.display_name) && text(member.tag)
       && typeof member.is_host === "boolean" && typeof member.ready === "boolean");
 }
 

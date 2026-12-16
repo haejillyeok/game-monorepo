@@ -10,7 +10,9 @@ test("기존 게스트는 그대로 입장한다", async () => {
   vi.stubGlobal("fetch", request);
 
   await expect(enterLobby()).resolves.toEqual({ publicId: guest.data.public_id });
-  expect(request).toHaveBeenCalledExactlyOnceWith("/api/v1/users/me", expect.anything());
+  expect(request).toHaveBeenCalledExactlyOnceWith("/api/v1/users/me", expect.objectContaining({
+    method: "GET", cache: "no-store", credentials: "same-origin",
+  }));
 });
 
 test("세션이 필요하다는 401 응답에만 게스트를 한 번 생성한다", async () => {

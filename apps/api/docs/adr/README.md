@@ -6,7 +6,7 @@
 
 | 번호 | 결정 | 후속 기록 |
 | --- | --- | --- |
-| 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | [0014 WebSocket](0014-room-presence.md) |
+| 0002 | [HTTP 경로와 버전 관리](0002-http-routing.md) | [0014 WebSocket](0014-room-presence.md), [0026 AsyncAPI](0026-asyncapi.md) |
 | 0004 | [API 환경 설정과 기본값 관리](0004-runtime-settings.md) | [0009 서명 키](0009-guest-session.md) |
 | 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | [0012 복원 오류](0012-application-services.md) |
 | 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | [0011 사용자 ID](0011-user-identity.md), [0015 공통 인증](0015-guest-auth.md) |
@@ -35,8 +35,9 @@
 | 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | [0018 복구](0018-room-availability.md), [0019 저장 결과 확인](0019-room-recovery.md) |
 | 0018 | [객실 복구와 격리, 운영자 폐쇄](0018-room-availability.md) | [0025 후보 제외](0025-lobby-list.md) |
 | 0019 | [D1 응답 유실 후 객실 저장 결과 확인](0019-room-recovery.md) | [0020 변경 알림](0020-room-snapshots.md), [0024 일괄 저장](0024-room-batch.md) |
-| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | |
+| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | [0026 AsyncAPI](0026-asyncapi.md) |
 | 0025 | [로비 목록과 빠른 입장](0025-lobby-list.md) | |
+| 0026 | [객실 WebSocket의 AsyncAPI 명세](0026-asyncapi.md) | |
 
 ## 통합 이력
 

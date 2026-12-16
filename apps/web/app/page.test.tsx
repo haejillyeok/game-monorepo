@@ -27,7 +27,7 @@ test("입장 전에는 요청하지 않고 응답을 기다리는 동안 중복 
   const pending = screen.getByRole("button", { name: "입장 중" });
   expect(pending.hasAttribute("disabled")).toBe(true);
   fireEvent.click(pending);
-  expect(request).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
 
   lookup.resolve(Response.json(guest));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/lobby"));

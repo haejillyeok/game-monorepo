@@ -1,59 +1,54 @@
-import { request } from "../../../shared/api";
+import { roomListLimit, roomsApi, roomSocket } from "../../../shared/api";
 import type { RoomDetail } from "../model/room";
 import { isRoomId, roomDetail, roomList } from "./parse";
 
-const path = "/api/v1/rooms";
-export const pageSize = 30;
+export const pageSize = roomListLimit.default;
 
 export async function searchRooms(q: string, offset: number, signal: AbortSignal) {
-  const params = new URLSearchParams({ q, offset: String(offset), limit: String(pageSize), include_playing: "true" });
-  return roomList(await request(`${path}?${params}`, { signal }));
+  const params = { q, offset, limit: pageSize, includePlaying: true };
+  const { data } = await roomsApi.listRoomsApiV1RoomsGet(params, { signal });
+  return roomList(data);
 }
 
 export async function getRoom(id: string, signal: AbortSignal) {
-  return roomDetail(await request(`${path}/${id}`, { signal }), id);
-}
-
-function post(suffix: string, data?: object) {
-  return request(path + suffix, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+  const { data } = await roomsApi.getRoomApiV1RoomsRoomIdGet({ roomId: id }, { signal });
+  return roomDetail(data, id);
 }
 
 export async function reserveRoom(name: string, password?: string) {
-  return roomDetail(await post("", { name, password })).id;
+  const { data } = await roomsApi.createRoomApiV1RoomsPost({ createRoomRequest: { name, password } });
+  return roomDetail(data).id;
 }
 
 export async function quickJoin() {
-  const id = await post("/quick-join");
-  if (!isRoomId(id)) throw new Error("잘못된 객실 번호");
-  return id;
+  const { data } = await roomsApi.quickJoinApiV1RoomsQuickJoinPost();
+  if (!isRoomId(data)) throw new Error("잘못된 객실 번호");
+  return data;
 }
 
 export async function leaveRoom(id: string) {
-  await post(`/${id}/leave`);
+  await roomsApi.leaveRoomApiV1RoomsRoomIdLeavePost({ roomId: id });
 }
 
 export async function joinRoom(id: string, password?: string) {
-  await post(`/${id}/join`, { password });
+  await roomsApi.joinRoomApiV1RoomsRoomIdJoinPost({ roomId: id, joinRoomRequest: { password } });
   return id;
 }
 
 export function watchRoom(id: string, update: (room: RoomDetail) => void, disconnected: (code: number) => void) {
-  const url = new URL(`${path}/${id}/ws`, location.href);
+  const path = roomSocket.address.replace("{room_id}", encodeURIComponent(id));
+  const url = new URL(path, location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
   socket.onmessage = ({ data }) => {
-    if (data === "ping") {
-      socket.send("pong");
+    if (data === roomSocket.ping) {
+      socket.send(roomSocket.pong);
       return;
     }
 
     try {
       const message = JSON.parse(data);
-      if (message.type === "room.snapshot") update(roomDetail(message.data, id));
+      if (message.type === roomSocket.snapshot) update(roomDetail(message.data, id));
     } catch {
       socket.close(4001, "Invalid snapshot");
     }

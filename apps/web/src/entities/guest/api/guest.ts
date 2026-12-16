@@ -1,11 +1,8 @@
-const users = "/api/v1/users";
+import { ApiError, UserErrorCode, usersApi, type UserResponse } from "../../../shared/api";
 
-export type Guest = { publicId: string };
+export type Guest = { publicId: UserResponse["public_id"] };
 
-async function readGuest(response: Response): Promise<Guest> {
-  if (!response.ok) throw new Error("게스트 요청 실패");
-
-  const { data } = await response.json();
+function readGuest(data: UserResponse): Guest {
   if (typeof data?.public_id !== "string" || !data.public_id.trim()) {
     throw new Error("게스트 정보 누락");
   }
@@ -14,17 +11,18 @@ async function readGuest(response: Response): Promise<Guest> {
 }
 
 export async function getGuest(signal: AbortSignal): Promise<Guest | null> {
-  const response = await fetch(`${users}/me`, { cache: "no-store", signal });
-  if (response.status === 401) {
-    const body = await response.json();
-    if (body?.error?.code === "USER_SESSION_REQUIRED") return null;
-    throw new Error("게스트 인증 실패");
+  try {
+    const { data } = await usersApi.getMeApiV1UsersMeGet({}, { signal });
+    return readGuest(data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && error.code === UserErrorCode.UserSessionRequired) {
+      return null;
+    }
+    throw error;
   }
-
-  return readGuest(response);
 }
 
 export async function createGuest(signal: AbortSignal): Promise<Guest> {
-  const response = await fetch(users, { method: "POST", signal });
-  return readGuest(response);
+  const { data } = await usersApi.createUserApiV1UsersPost({}, { signal });
+  return readGuest(data);
 }

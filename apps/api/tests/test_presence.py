@@ -235,6 +235,26 @@ def initial_snapshot(socket):
     return socket.receive_json()
 
 
+def test_room_socket_follows_asyncapi(client):
+    spec = client.get("/api/asyncapi.json").json()
+    channel = spec["channels"]["room"]
+    messages = channel["messages"]
+    schemas = spec["components"]["schemas"]
+    http = client.get("/api/openapi.json").json()["components"]["schemas"]
+    assert schemas["RoomDetail"] == http["RoomDetail"]
+    assert schemas["RoomSnapshot"]["properties"]["data"] == {"$ref": "#/components/schemas/RoomDetail"}
+
+    room_id = create(client)
+    path = channel["address"].format(room_id=room_id)
+    with client.websocket_connect(f"wss://game.test{path}", headers={"origin": ORIGIN}) as socket:
+        assert socket.receive_text() == messages["ping"]["payload"]["const"]
+        socket.send_text(messages["pong"]["payload"]["const"])
+        assert socket.receive_json() == {
+            "type": schemas["RoomSnapshot"]["properties"]["type"]["const"],
+            "data": client.get(f"{ROOMS}/{room_id}").json()["data"],
+        }
+
+
 def test_room_sync_across_members_and_tabs(client):
     room_id = create(client)
     url = f"{ROOMS}/{room_id}"

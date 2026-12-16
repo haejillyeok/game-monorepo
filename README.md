@@ -51,6 +51,16 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 ## API와 인프라
 
-- API 경로는 `/api/v1`이며, 실행 중인 서버의 `/api/docs`에서 엔드포인트를 확인할 수 있습니다.
+HTTP 경로는 `/api/v1`로 시작합니다. 실행 중인 서버에서 Swagger UI는 `/api/docs`, HTTP 명세는 `/api/openapi.json`, WebSocket 명세는 `/api/asyncapi.json`으로 확인합니다.
+
+웹 개발 서버를 시작하면 두 명세로 [클라이언트](apps/web/docs/adr/0006-api-contracts.md)를 갱신합니다. 작업 중에는 저장소 루트에서 다음 명령으로 다시 확인할 수 있습니다. 처음 실행할 때는 `make setup`으로 Java를 포함한 개발 도구를 설치합니다.
+
+| 명령 | 동작 |
+| --- | --- |
+| `mise exec -- pnpm --dir apps/web api:check` | 현재 FastAPI 코드와 생성 결과를 파일 수정 없이 비교합니다. |
+| `mise exec -- pnpm --dir apps/web api:generate` | 최신 명세로 웹 클라이언트를 다시 생성합니다. |
+
+두 명령에 `--origin http://127.0.0.1:8000`을 붙이면 해당 서버에서 두 명세를 가져옵니다.
+
 - [인프라 구성도](docs/architecture/haejillyeok.svg)
 - [최초 인프라 설정 가이드](docs/infra-setup.md)
