@@ -1,6 +1,6 @@
 const repository = {
   url: "https://github.com/haejillyeok/game-monorepo.git",
-  revision: "4858d13e66ff8b7315f9fce2abe3ad41db75e228",
+  revision: "fce70e3f285303249a26c66a43f68a0927ad1c2e",
 };
 
 const source = (path, line, end_line) => ({ path, line, end_line });
@@ -8,7 +8,8 @@ const room = (start, end) => source("apps/api/domains/rooms/domain/room.py", sta
 const coordinator = (start, end) => source("apps/api/domains/rooms/application/coordinator.py", start, end);
 const guest = source("apps/api/domains/users/presentation/router.py", 42, 62);
 const presence = source("apps/api/domains/rooms/application/presence.py", 13, 130);
-const lobby = source("apps/web/app/page.tsx", 1, 3);
+const lobby = source("apps/web/app/page.tsx", 1, 57);
+const session = source("apps/web/app/guest.ts", 1, 19);
 const search = source("apps/api/domains/rooms/presentation/router.py", 60, 67);
 const rules = [
   "0001-play-modes",
@@ -73,9 +74,9 @@ export const flows = [
     "끝말잇기 | 진입부터 결과까지",
     { entry: "서비스 진입", solo: "1인 대결", multi: "멀티플레이", exit: "이탈 처리" },
     [
-      step("home", "entry", 0, "로비 열기", "현재 제목만 표시", "FE 일부 / BE 해당 없음", [lobby]),
-      step("session", "entry", 1, "내 정보 조회", "게스트 쿠키 확인", api, [guest]),
-      step("create", "entry", 2, "게스트 생성", "쿠키 발급", api, [guest]),
+      step("home", "entry", 0, "호텔 해질녘", "바로 입장", "FE 구현 / BE 해당 없음", [lobby]),
+      step("session", "entry", 1, "내 정보 조회", "게스트 쿠키 확인", "FE 구현 / BE 구현", [session, guest]),
+      step("create", "entry", 2, "게스트 생성", "쿠키 발급", "FE 구현 / BE 구현", [session, guest]),
       step("choose", "entry", 3, "모드 선택", "로비에서 선택", planned, [waiting, mode, lobby]),
       step("solo", "solo", 3, "AI와 바로 시작", "사람 1명", planned, [mode, waiting]),
       step("room", "multi", 3, "객실 입장과 준비", "사람 2~4명", api, [waiting, room(122, 168)], "room.html"),
