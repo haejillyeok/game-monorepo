@@ -1,4 +1,6 @@
-export {
-  capacity, joinRoom, leaveRoom, pageSize, quickJoin, reserveRoom, searchRooms, watchRoom,
-  type RoomDetail, type RoomSummary,
-} from "./api/rooms";
+export { joinRoom, quickJoin, reserveRoom } from "./api/rooms";
+export { isRoomId } from "./api/parse";
+export { capacity, roomAction, type RoomDetail, type RoomSummary } from "./model/room";
+export { useRoomList } from "./model/use-room-list";
+export { useRoomConnection } from "./model/use-room-connection";
+export { RoomRow } from "./ui/room-row";
