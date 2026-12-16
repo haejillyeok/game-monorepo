@@ -15,7 +15,15 @@ from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
 from storage.transaction import transaction
 
 
-def test_room_repository_leaves_commit_to_caller(engine):
+@pytest.fixture
+def room_users(engine):
+    with Session(engine) as session:
+        users = get_user_service(session)
+        for _ in range(3):
+            users.create_guest()
+
+
+def test_room_repository_leaves_commit_to_caller(engine, room_users):
     with Session(engine) as session:
         repository = SQLRoomRepository(session)
         record = room_record(Room("별관", 10000000), version=1)
@@ -28,7 +36,7 @@ def test_room_repository_leaves_commit_to_caller(engine):
         assert (persisted is not None) == (engine.dialect.name == "cloudflare_d1")
 
 
-def test_private_room_round_trip(engine):
+def test_private_room_round_trip(engine, room_users):
     room = Room("별관", 10000000, "비밀번호")
     room.join(10000001, "비밀번호")
     room.set_ready(10000001, True)
@@ -63,7 +71,7 @@ def test_private_room_round_trip(engine):
         assert finished.host_id == 10000001
 
 
-def test_stale_save_and_duplicate_create_cannot_overwrite(engine, monkeypatch):
+def test_stale_save_and_duplicate_create_cannot_overwrite(engine, room_users, monkeypatch):
     room = Room("별관", 10000000)
     with Session(engine) as first, Session(engine) as second:
         service = get_room_service(first)
@@ -87,7 +95,7 @@ def test_stale_save_and_duplicate_create_cannot_overwrite(engine, monkeypatch):
         assert service.find_by_id(room.id).members == (10000000, 10000001)
 
 
-def test_last_departure_soft_deletes_room(engine):
+def test_last_departure_soft_deletes_room(engine, room_users):
     room = Room("별관", 10000000)
     with Session(engine) as session:
         service = get_room_service(session)
@@ -102,12 +110,12 @@ def test_last_departure_soft_deletes_room(engine):
         assert session.scalar(text("SELECT deleted_at = updated_at FROM rooms"))
 
 
-def test_invalid_stored_members_are_internal_error(engine):
+def test_invalid_stored_members_are_internal_error(engine, room_users):
     with Session(engine) as session:
         service = get_room_service(session)
         room = Room("별관", 10000000)
         service.create(room)
-        session.execute(text("UPDATE rooms SET members = '[]'"))
+        session.execute(text("DELETE FROM room_members"))
         assert SQLRoomRepository(session).find_by_id(room.id).members == "[]"
         with pytest.raises(RoomRestoreError):
             service.find_by_id(room.id)
@@ -129,7 +137,7 @@ def test_outer_transaction_owns_service_writes(engine):
         assert (rooms.find_by_id(room.id) is not None) == persisted
 
 
-def test_repeated_ready_does_not_write(engine):
+def test_repeated_ready_does_not_write(engine, room_users):
     room = Room("별관", 10000000)
     room.join(10000001)
     room.set_ready(10000001, True)
@@ -140,7 +148,7 @@ def test_repeated_ready_does_not_write(engine):
         assert SQLRoomRepository(session).find_by_id(room.id).version == 1
 
 
-def test_nested_services_after_read_leave_commit_to_outer_scope(engine):
+def test_nested_services_after_read_leave_commit_to_outer_scope(engine, room_users):
     with Session(engine) as session:
         rooms = get_room_service(session)
         users = get_user_service(session)
@@ -156,7 +164,7 @@ def test_nested_services_after_read_leave_commit_to_outer_scope(engine):
         assert not session.in_transaction()
         assert rooms.find_by_id(room.id).name == "별관"
         persisted = engine.dialect.name == "cloudflare_d1"
-        assert (users.find_by_id(10000000) is not None) == persisted
+        assert (users.find_by_id(10000003) is not None) == persisted
         rooms.configure(room.id, 10000000, "새 객실", password=None)
 
     with Session(engine) as session:

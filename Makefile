@@ -1,4 +1,4 @@
-.PHONY: setup setup-api dev test migrate
+.PHONY: setup setup-api dev test migrate reset-local-db
 
 API_RUN = mise exec -- uv run --project apps/api --locked
 
@@ -12,9 +12,13 @@ setup-api:
 migrate:
 	$(API_RUN) python -m infra.db.migrate sqlite
 
+reset-local-db:
+	$(API_RUN) python -m infra.db.migrate sqlite --reset
+
 dev: migrate
 	$(API_RUN) python -m scripts.dev
 
 test:
+	mise exec -- node --test db/erd/legend.test.mjs
 	mise exec -- pnpm --dir apps/web test
-	cd apps/api && mise exec -- uv run --locked python -m pytest -q
+	cd apps/api && TEST_WORKER=1 mise exec -- uv run --locked python -m pytest -q

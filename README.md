@@ -2,6 +2,8 @@
 
 Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
 
+[데이터베이스 ERD 생성과 관리](db/erd/README.md)
+
 ## 로컬 실행
 
 mise와 GNU Make를 설치한 뒤 저장소 루트에서 실행합니다.
@@ -20,9 +22,12 @@ make dev
 | --- | --- | --- |
 | `make setup` | 웹 + API | mise 도구와 두 앱의 의존성을 설치합니다. |
 | `make dev` | 웹 + API | 로컬 DB 마이그레이션을 적용한 뒤 Next.js와 FastAPI 개발 서버를 함께 실행합니다. |
-| `make test` | 웹 + API | 웹 타입 검사와 Vitest를 실행한 뒤 API 테스트를 pytest로 실행합니다. |
+| `make test` | 웹 + API | ERD 범례, 웹, API, 로컬 D1 배치 테스트를 실행합니다. |
 | `make setup-api` | API | mise 도구를 설치하고 API 가상환경의 의존성을 잠금 파일에 맞춥니다. |
-| `make migrate` | 로컬 DB | SQLite에 아직 적용하지 않은 마이그레이션을 실행합니다. |
+| `make migrate` | 로컬 DB | SQLite에 미적용 SQL을 실행하고 필수 테이블과 열을 확인합니다. |
+| `make reset-local-db` | 로컬 DB | 기존 SQLite 파일을 같은 폴더에 백업하고 빈 DB를 만듭니다. |
+
+이미 적용한 [초기 SQL](db/migrations/0001_initial.sql)은 수정해도 다시 실행되지 않습니다. 스키마가 다르면 개발 서버와 Docker Compose를 종료한 뒤 `make reset-local-db`를 실행하세요. 이전 데이터는 출력된 `.bak` 파일에 남습니다.
 
 API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 

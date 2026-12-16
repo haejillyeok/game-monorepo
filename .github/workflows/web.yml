@@ -7,6 +7,9 @@ permissions:
   contents: read
   actions: read
 
+env:
+  DATABASE_ID: ${{ vars.DATABASE_ID }}
+
 jobs:
   build:
     name: Worker 빌드
@@ -16,11 +19,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v3
       - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: cd apps/api && TEST_WORKER=1 uv run --locked python -m pytest -q tests/test_worker_batch.py
       - uses: actions/cache@v4
         with:
           path: apps/web/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: next-${{ runner.os }}-${{ hashFiles('apps/web/pnpm-lock.yaml') }}-
+      - run: node --test db/erd/legend.test.mjs
       - run: pnpm --dir apps/web test
       - run: node infra/deploy/web/worker-config.mjs
       - run: pnpm --dir apps/web exec opennextjs-cloudflare build --config wrangler.prod.json

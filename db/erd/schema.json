@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "해질녘 ERD",
+    "locale": "ko",
+    "output": "db/erd/schema.html",
+    "quality_profile": "standard",
+    "visual_preset": "classic",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72
+  },
+  "entities": [
+    {
+      "id": "users",
+      "label": "users",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "tag",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT NULL"
+        }
+      ],
+      "tag": "코어"
+    },
+    {
+      "id": "room_members",
+      "label": "room_members",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "room_id",
+          "type": "TEXT",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "rooms.id"
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "users.id"
+        },
+        {
+          "name": "position",
+          "type": "INTEGER"
+        },
+        {
+          "name": "is_ready",
+          "type": "INTEGER"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT"
+        }
+      ],
+      "tag": "일반"
+    },
+    {
+      "id": "rooms",
+      "label": "rooms",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "password_hash",
+          "type": "TEXT NULL"
+        },
+        {
+          "name": "write_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT NULL"
+        }
+      ],
+      "tag": "코어"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "membership_users",
+      "from": "room_members",
+      "to": "users",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": true
+    },
+    {
+      "id": "membership_rooms",
+      "from": "room_members",
+      "to": "rooms",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": true
+    }
+  ]
+}

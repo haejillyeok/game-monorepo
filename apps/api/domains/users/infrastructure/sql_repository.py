@@ -51,8 +51,8 @@ class SQLUserRepository:
             UPDATE users SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
             WHERE id = :user_id AND deleted_at IS NULL
               AND NOT EXISTS (
-                  SELECT 1 FROM rooms, json_each(rooms.members) AS member
-                  WHERE rooms.deleted_at IS NULL AND member.value = :user_id
+                  SELECT 1 FROM rooms JOIN room_members AS member ON member.room_id = rooms.id
+                  WHERE rooms.deleted_at IS NULL AND member.user_id = :user_id
               )
             RETURNING id
         """)
