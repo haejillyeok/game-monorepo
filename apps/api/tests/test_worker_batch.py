@@ -1,0 +1,36 @@
+import json
+import os
+import subprocess
+from dataclasses import replace
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy.orm import Session
+
+from domains.rooms.application.repository import RoomRecord
+from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
+
+
+@pytest.mark.skipif(os.getenv("TEST_WORKER") != "1", reason="로컬 D1은 make test에서 실행")
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_worker_batch(engine, monkeypatch, tmp_path):
+    requests = []
+
+    def capture(request, **kwargs):
+        assert str(request.url) == "http://d1.internal/batch"
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, request=request, json={"written": True})
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(capture))
+    room = RoomRecord("r", "별관", "waiting", "[10000001,10000000]", "[]", None, 1)
+    with Session(engine) as session:
+        repository = SQLRoomRepository(session)
+        repository.insert(room)
+        repository.update(replace(room, ready_guests="[10000000]"))
+        repository.update(replace(room, members="[10000000]"))
+        repository.update(replace(room, version=2, members="[10000001]", ready_guests="invalid"))
+
+    test = Path(__file__).resolve().parents[3] / "infra/deploy/web/test-d1-batch.mjs"
+    subprocess.run(["node", test], input=json.dumps(requests), text=True, cwd=tmp_path,
+                   check=True, timeout=60)

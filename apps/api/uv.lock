@@ -83,6 +83,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
     { name = "python-dotenv" },
@@ -101,6 +102,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
+    { name = "httpx", specifier = ">=0.29,<1" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pyjwt", specifier = ">=2.12,<3" },
     { name = "python-dotenv", specifier = ">=1.2.4" },

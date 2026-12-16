@@ -31,4 +31,11 @@ apps/web/wrangler.prod.json
 /infra/db/.wrangler-db-*.json
 /db/data/
 
+# Archify 생성 파일
+/db/erd/schema.html
+/db/erd/schema.delivery.json
+/db/erd/schema.browser-check.json
+/db/erd/schema.finalize.json
+/db/erd/schema.finalize-summary.json
+
 .DS_Store

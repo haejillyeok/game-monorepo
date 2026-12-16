@@ -30,13 +30,19 @@ def create(client):
     return client.post(ROOMS, json={"name": "별관"}).json()["data"]["id"]
 
 
+def first_sql(request):
+    payload = json.loads(request.content)
+    statement = payload["batch"][0] if "batch" in payload else payload
+    return statement["sql"].strip()
+
+
 def lose_response(monkeypatch, statement, *, fail_read=False):
     send = httpx.Client.send
     writes = []
     failed = []
 
     def intercept(request, **kwargs):
-        sql = json.loads(request.content)["sql"].strip()
+        sql = first_sql(request)
         if fail_read and writes and not failed and sql.startswith("SELECT") and "FROM rooms" in sql:
             failed.append(sql)
             raise httpx.ReadTimeout("확인 조회 실패", request=request)
@@ -105,7 +111,7 @@ def test_restart_deadline_is_shared_even_before_recovery(client, engine):
 
 
 @pytest.mark.parametrize("missing", ["absent", "deleted"])
-def test_missing_profile_blocks_entry_and_recovery(client, engine, missing):
+def test_missing_profile_blocks_entry_and_recovery(client, engine, missing, orphan_member):
     bad = create(client)
     good = create(client)
     client.post("/api/v1/users")
@@ -113,10 +119,7 @@ def test_missing_profile_blocks_entry_and_recovery(client, engine, missing):
         if missing == "deleted":
             users = get_user_service(session)
             users.delete(users.create_guest().id)
-        session.execute(
-            text("UPDATE rooms SET members='[10000000,10000002]' WHERE id=:id"), {"id": bad},
-        )
-        session.commit()
+    orphan_member(bad, 10000002)
     assert [room["id"] for room in client.get(ROOMS).json()["data"]] == [good]
     assert client.post(f"{ROOMS}/{bad}/join").status_code == 404
     assert client.post(f"{ROOMS}/quick-join").json()["data"] == good
@@ -127,16 +130,16 @@ def test_missing_profile_blocks_entry_and_recovery(client, engine, missing):
 
 
 @pytest.mark.parametrize("problem", ["invalid", "missing"])
-def test_only_unrecoverable_room_can_be_archived(client, engine, problem):
+def test_only_unrecoverable_room_can_be_archived(client, engine, problem, orphan_member):
     room_id = create(client)
     with Session(engine) as session:
         rooms = get_room_service(session)
         users = get_user_service(session)
         assert inspect_room(rooms, room_id, archive_version=1).reason is None
         if problem == "invalid":
-            session.execute(text("UPDATE rooms SET ready_guests='[10000000]'"))
+            session.execute(text("UPDATE room_members SET is_ready=1"))
         else:
-            session.execute(text("UPDATE rooms SET members='[10000000,10000009]'"))
+            orphan_member(room_id, 10000009)
         session.commit()
 
         recover(client.app_state["presence"])
@@ -150,8 +153,9 @@ def test_only_unrecoverable_room_can_be_archived(client, engine, problem):
         assert inspect_room(rooms, room_id, archive_version=1) == inspected
         users.delete(10000000)
         assert users.find_by_id(10000000) is None
-        row = session.execute(text("SELECT members, version, deleted_at FROM rooms")).one()
-        assert 10000000 in json.loads(row.members) and row.version == 2 and row.deleted_at
+        row = session.execute(text("SELECT version, deleted_at FROM rooms")).one()
+        assert row.version == 2 and row.deleted_at
+        assert session.scalar(text("SELECT 1 FROM room_members WHERE user_id = 10000000"))
 
 
 @pytest.mark.parametrize("engine", ["d1"], indirect=True)
@@ -163,7 +167,7 @@ def test_late_commit_after_empty_read_is_detected(client, engine, monkeypatch):
     delayed = []
 
     def intercept(request, **kwargs):
-        if json.loads(request.content)["sql"].strip().startswith("UPDATE rooms"):
+        if first_sql(request).startswith("UPDATE rooms"):
             delayed.append((request, kwargs))
             raise httpx.ReadTimeout("응답 시간 초과", request=request)
         return original(request, **kwargs)
@@ -221,7 +225,7 @@ def test_late_update_refreshes_open_socket(client, engine, monkeypatch):
     delayed = []
 
     def intercept(request, **kwargs):
-        if json.loads(request.content)["sql"].strip().startswith("UPDATE rooms"):
+        if first_sql(request).startswith("UPDATE rooms"):
             delayed.append(request)
             raise httpx.ReadTimeout("저장 지연", request=request)
         return send(request, **kwargs)

@@ -60,9 +60,13 @@ pulumi config set initialImage "registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/g
 
 4. `prod-api` 환경 Secret에 D1 Edit 권한이 있는 `D1_API_TOKEN`과 `openssl rand -hex 32`로 생성한 별도 서명 키 `JWT_SECRET`을 등록합니다.
 5. Actions → **DB 마이그레이션** → `main` 선택 → 로컬 D1 검증 후 `prod-db` 승인
-6. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보와 JWT 서명 키를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰과 서명 키도 읽을 수 있습니다.
-7. Actions → **웹 → Run workflow** → `main` 선택 → `prod-web` 승인
+6. Actions → **웹 → Run workflow** → `main` 선택 → `prod-web` 승인. Worker의 D1 바인딩과 컨테이너 내부 배치 경로를 먼저 배포합니다.
+7. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보와 JWT 서명 키를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰과 서명 키도 읽을 수 있습니다.
 8. 운영 주소에서 로비 `/`와 API `/api/v1/health` 확인
+
+## 기존 D1 점검
+
+DB 워크플로는 마이그레이션 직후, API 워크플로는 컨테이너 교체 전에 [필수 테이블과 열](../infra/db/check.sql)을 확인합니다. 이미 적용한 초기 SQL은 다시 실행되지 않습니다. 점검에 실패하면 D1 접근 권한과 실제 스키마를 확인하고 데이터를 백업한 뒤 누락된 변경을 반영하세요. 운영 DB는 자동으로 초기화하지 않습니다.
 
 ## 관리 파일
 

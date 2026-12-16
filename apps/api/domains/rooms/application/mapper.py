@@ -44,8 +44,8 @@ def room_record(room: Room, version: int) -> RoomRecord:
         id=room.id,
         name=room.name,
         status=room.status.value,
-        members=json.dumps(room.members),
-        ready_guests=json.dumps(sorted(room.ready_guests)),
+        members=json.dumps(room.members, separators=(",", ":")),
+        ready_guests=json.dumps(sorted(room.ready_guests), separators=(",", ":")),
         password_hash=password_hash,
         version=version,
     )

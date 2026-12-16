@@ -4,6 +4,7 @@ services:
     command: ["python", "/workspace/infra/db/migrate.py", "sqlite", "/data/game.sqlite3"]
     volumes:
       - ./infra/db/migrate.py:/workspace/infra/db/migrate.py:ro
+      - ./infra/db/check.sql:/workspace/infra/db/check.sql:ro
       - ./db/migrations:/workspace/db/migrations:ro
       - ./db/data:/data
   api:

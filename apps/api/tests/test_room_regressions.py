@@ -26,7 +26,7 @@ def create(client, name="별관"):
 def test_broken_room_does_not_block_recovery_or_expiry(client, engine):
     bad, good, overdue = create(client), create(client), create(client)
     with Session(engine) as session:
-        session.execute(text("UPDATE rooms SET members = '[]' WHERE id = :id"), {"id": bad})
+        session.execute(text("DELETE FROM room_members WHERE room_id = :id"), {"id": bad})
         session.commit()
 
     now = 0

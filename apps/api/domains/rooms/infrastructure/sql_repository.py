@@ -1,34 +1,41 @@
 import json
 from dataclasses import asdict
+from uuid import uuid4
 
-from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from domains.rooms.application.repository import Candidate, RoomRecord, RoomSummary, RoomWriteUncertain
 from domains.rooms.domain.room import MAX_PLAYERS
-from domains.rooms.infrastructure.models import RoomRow
+from storage.batch import BatchUncertain, execute_batch
 
 
+MEMBERS = """(SELECT json_group_array(user_id) FROM (
+    SELECT user_id FROM room_members WHERE room_id = rooms.id ORDER BY position
+))"""
+READY = """(SELECT json_group_array(user_id) FROM (
+    SELECT user_id FROM room_members WHERE room_id = rooms.id AND is_ready = 1 ORDER BY user_id
+))"""
+ROOM = f"""
+    SELECT id, name, status, {MEMBERS} AS members, {READY} AS ready_guests, password_hash, version
+    FROM rooms WHERE deleted_at IS NULL
+"""
 MISSING_PROFILE = """
     EXISTS (
-        SELECT 1 FROM json_each(rooms.members) AS member
-        LEFT JOIN users ON users.id = member.value AND users.deleted_at IS NULL
-        WHERE users.id IS NULL
+        SELECT 1 FROM room_members AS member
+        LEFT JOIN users ON users.id = member.user_id AND users.deleted_at IS NULL
+        WHERE member.room_id = rooms.id AND users.id IS NULL
     )
 """
+MEMBER_COUNT = "(SELECT count(*) FROM room_members WHERE room_id = rooms.id)"
 WAITING = f"""
     FROM rooms
     WHERE deleted_at IS NULL AND status = 'waiting'
       AND NOT {MISSING_PROFILE}
       AND id NOT IN (SELECT value FROM json_each(:excluded))
-      AND json_array_length(members) BETWEEN 1 AND :capacity
-      AND json_array_length(members) = (
-          SELECT count(DISTINCT value) FROM json_each(rooms.members)
-          WHERE type = 'integer' AND value > 0
-      )
+      AND {MEMBER_COUNT} BETWEEN 1 AND :capacity
 """
-JOINED = "EXISTS (SELECT 1 FROM json_each(rooms.members) WHERE value = :user_id)"
+JOINED = "EXISTS (SELECT 1 FROM room_members WHERE room_id = rooms.id AND user_id = :user_id)"
 PAGE = " ORDER BY created_at, rowid LIMIT :limit OFFSET :offset"
 
 
@@ -37,22 +44,16 @@ class SQLRoomRepository:
         self.session = session
 
     def find_by_id(self, room_id: str) -> RoomRecord | None:
-        row = self.session.scalar(
-            select(RoomRow).where(RoomRow.id == room_id, RoomRow.deleted_at.is_(None))
-        )
-        return self._record(row) if row is not None else None
+        row = self.session.execute(text(ROOM + " AND id = :id"), {"id": room_id}).first()
+        return RoomRecord(*row) if row else None
 
     def in_transaction(self) -> bool:
         return self.session.in_transaction()
 
     def list_active(self, after_id: str, limit: int) -> list[RoomRecord]:
-        stmt = (
-            select(RoomRow)
-            .where(RoomRow.deleted_at.is_(None), RoomRow.id > after_id)
-            .order_by(RoomRow.id)
-            .limit(limit)
-        )
-        return [self._record(row) for row in self.session.scalars(stmt)]
+        stmt = text(ROOM + " AND id > :after ORDER BY id LIMIT :limit")
+        rows = self.session.execute(stmt, {"after": after_id, "limit": limit})
+        return [RoomRecord(*row) for row in rows]
 
     def missing_profiles(self, room_ids: list[str]) -> set[str]:
         stmt = text(f"""
@@ -67,8 +68,9 @@ class SQLRoomRepository:
             UPDATE rooms SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
                 version = version + 1
             WHERE id = :id AND version = :version AND deleted_at IS NULL
-              AND name IS :name AND status IS :status AND members IS :members
-              AND ready_guests IS :ready_guests AND password_hash IS :password_hash
+              AND name IS :name AND status IS :status
+              AND {MEMBERS} IS :members AND {READY} IS :ready_guests
+              AND password_hash IS :password_hash
               AND (:require_missing = 0 OR {MISSING_PROFILE})
             RETURNING id
         """)
@@ -79,7 +81,7 @@ class SQLRoomRepository:
         self, user_id: int, term: str, limit: int, offset: int, excluded: set[str],
     ) -> list[RoomSummary]:
         stmt = text(f"""
-            SELECT id, name, password_hash IS NOT NULL, json_array_length(members), {JOINED}
+            SELECT id, name, password_hash IS NOT NULL, {MEMBER_COUNT}, {JOINED}
             {WAITING}
               AND (instr(lower(name), lower(:term)) OR instr(lower(id), lower(:term)))
             {PAGE}
@@ -100,7 +102,7 @@ class SQLRoomRepository:
         stmt = text(f"""
             SELECT id, created_at, rowid {WAITING}
               AND password_hash IS NULL
-              AND ((json_array_length(members) < :capacity AND NOT {JOINED})
+              AND (({MEMBER_COUNT} < :capacity AND NOT {JOINED})
                    OR id IN (SELECT value FROM json_each(:expiring)))
               AND (created_at, rowid) > (:created_at, :row_id)
             ORDER BY created_at, rowid LIMIT :limit
@@ -112,29 +114,17 @@ class SQLRoomRepository:
         })
         return [Candidate(*row) for row in rows]
 
-    @staticmethod
-    def _record(row: RoomRow) -> RoomRecord:
-        return RoomRecord(
-            id=row.id,
-            name=row.name,
-            status=row.status,
-            members=row.members,
-            ready_guests=row.ready_guests,
-            password_hash=row.password_hash,
-            version=row.version,
-        )
-
     def insert(self, record: RoomRecord) -> bool:
         stmt = text("""
-            INSERT INTO rooms (id, name, status, members, ready_guests, password_hash, version, deleted_at)
-            SELECT :id, :name, :status, :members, :ready_guests, :password_hash, :version,
+            INSERT INTO rooms (id, name, status, write_id, password_hash, version, deleted_at)
+            SELECT :id, :name, :status, :write_id, :password_hash, :version,
                    CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
-            WHERE NOT EXISTS (
+            WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE id = :id)
+              AND NOT EXISTS (
                 SELECT 1 FROM json_each(:members) AS member
-                JOIN users ON users.id = member.value WHERE users.deleted_at IS NOT NULL
+                LEFT JOIN users ON users.id = member.value WHERE users.id IS NULL OR users.deleted_at IS NOT NULL
             )
-            ON CONFLICT(id) DO NOTHING
-            RETURNING id
+            RETURNING 1
         """)
         return self._write(stmt, record)
 
@@ -142,24 +132,42 @@ class SQLRoomRepository:
         # 이전부터 남아 있던 삭제 계정이 있어도 다른 참가자의 퇴장은 허용한다.
         stmt = text("""
             UPDATE rooms
-            SET name = :name, status = :status, members = :members, ready_guests = :ready_guests,
+            SET name = :name, status = :status, write_id = :write_id,
                 password_hash = :password_hash, version = version + 1, updated_at = CURRENT_TIMESTAMP,
                 deleted_at = CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
             WHERE id = :id AND version = :version AND deleted_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM json_each(:members) AS member
-                  JOIN users ON users.id = member.value
-                  WHERE users.deleted_at IS NOT NULL
-                    AND member.value NOT IN (SELECT value FROM json_each(rooms.members))
+                  LEFT JOIN users ON users.id = member.value
+                  WHERE (users.id IS NULL OR users.deleted_at IS NOT NULL)
+                    AND member.value NOT IN (SELECT user_id FROM room_members WHERE room_id = :id)
               )
-            RETURNING id
+            RETURNING 1
         """)
         return self._write(stmt, record)
 
     def _write(self, stmt, record: RoomRecord) -> bool:
+        # 버전 충돌로 첫 문장이 0행을 갱신해도 배치는 계속 실행된다.
+        written = "EXISTS (SELECT 1 FROM rooms WHERE id = :id AND write_id = :write_id)"
+        remove = text(f"""
+            DELETE FROM room_members
+            WHERE room_id = :id AND {written}
+              AND user_id NOT IN (SELECT value FROM json_each(:members))
+        """)
+        save = text(f"""
+            INSERT INTO room_members (room_id, user_id, position, is_ready)
+            SELECT :id, member.value,
+                   (SELECT coalesce(max(position), -1) FROM room_members WHERE room_id = :id)
+                       + 1 + member.key,
+                   member.value IN (SELECT value FROM json_each(:ready_guests))
+            FROM json_each(:members) AS member
+            WHERE {written}
+            ON CONFLICT(room_id, user_id) DO UPDATE
+            SET is_ready = excluded.is_ready, updated_at = CURRENT_TIMESTAMP
+            WHERE is_ready <> excluded.is_ready
+        """)
+        params = {**asdict(record), "write_id": uuid4().hex}
         try:
-            return self.session.execute(stmt, asdict(record)).scalar_one_or_none() is not None
-        except DBAPIError as exc:
-            if self.session.get_bind().dialect.name != "cloudflare_d1":
-                raise
+            return execute_batch(self.session, [stmt, remove, save], params)
+        except BatchUncertain as exc:
             raise RoomWriteUncertain(record) from exc

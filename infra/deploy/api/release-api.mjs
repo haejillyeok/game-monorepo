@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 async function request(path, method = "GET", body) {
   const url = `https://api.cloudflare.com/client/v4/accounts/${account}/containers/applications${path}`;
   const response = await fetch(url, {
@@ -34,6 +36,20 @@ if (!DATABASE_ID || !D1_API_TOKEN) {
 
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
   throw new Error("JWT_SECRET은 32자 이상이어야 합니다.");
+}
+
+// 이미 초기 SQL을 적용한 D1은 같은 파일을 다시 실행하지 않는다.
+const check = await fetch(
+  `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${DATABASE_ID}/query`,
+  {
+    method: "POST",
+    headers: { Authorization: `Bearer ${D1_API_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ sql: readFileSync(new URL("../../db/check.sql", import.meta.url), "utf8") }),
+  },
+);
+const schema = await check.json();
+if (!check.ok || !schema.success || !schema.result?.[0]?.success) {
+  throw new Error("D1 스키마 확인 실패. 테이블과 열, 토큰 권한을 확인하세요.");
 }
 
 const path = "/" + encodeURIComponent(id);

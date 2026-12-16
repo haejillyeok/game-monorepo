@@ -83,16 +83,16 @@ def test_quick_join_prefers_oldest_room_with_expired_member(client):
 
 
 def test_corrupt_room_is_excluded_before_pagination(client, engine):
-    duplicate, invalid, good = create(client), create(client), create(client)
+    empty, invalid, good = create(client), create(client), create(client)
     with Session(engine) as session:
-        session.execute(text("UPDATE rooms SET members='[10000000,10000000]' WHERE id=:id"), {"id": duplicate})
+        session.execute(text("DELETE FROM room_members WHERE room_id=:id"), {"id": empty})
         session.execute(text("UPDATE rooms SET password_hash='bad' WHERE id=:id"), {"id": invalid})
         session.commit()
 
     recover(client.app_state["presence"])
     assert [r["id"] for r in client.get(ROOMS + "?limit=1").json()["data"]] == [good]
     client.post("/api/v1/users")
-    assert client.post(f"{ROOMS}/{duplicate}/join").status_code == 404
+    assert client.post(f"{ROOMS}/{empty}/join").status_code == 404
     assert client.post(f"{ROOMS}/quick-join").json()["data"] == good
 
 
@@ -180,13 +180,9 @@ def test_single_connection_pool_allows_http_and_socket_to_progress(tmp_path):
         engine.dispose()
 
 
-def test_missing_member_is_not_reported_as_version_conflict(client, engine):
+def test_missing_member_is_not_reported_as_version_conflict(client, engine, orphan_member):
     room_id = create(client)
-    with Session(engine) as session:
-        session.execute(
-            text("UPDATE rooms SET members='[10000000,10000001]' WHERE id=:id"), {"id": room_id},
-        )
-        session.commit()
+    orphan_member(room_id, 10000001)
     response = client.get(f"{ROOMS}/{room_id}")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "ROOM_MEMBER_UNAVAILABLE"
@@ -195,11 +191,11 @@ def test_missing_member_is_not_reported_as_version_conflict(client, engine):
 def test_room_is_available_after_repair_and_recovery(client, engine):
     room_id = create(client)
     with Session(engine) as session:
-        session.execute(text("UPDATE rooms SET ready_guests='[10000000]'"))
+        session.execute(text("UPDATE room_members SET is_ready=1"))
         session.commit()
         assert client.get(f"{ROOMS}/{room_id}").status_code == 404
         assert client.get(ROOMS).json()["data"] == []
-        session.execute(text("UPDATE rooms SET ready_guests='[]'"))
+        session.execute(text("UPDATE room_members SET is_ready=0"))
         session.commit()
 
     recover(client.app_state["presence"])

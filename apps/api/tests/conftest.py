@@ -12,12 +12,25 @@ from storage.database import get_engine
 
 
 def send_d1(path, http_request, **kwargs):
+    payload = json.loads(http_request.content)
+    if str(http_request.url) == "http://d1.internal/batch":
+        assert payload["database"] == "database"
+        try:
+            with sqlite3.connect(path) as db:
+                db.execute("PRAGMA foreign_keys = ON")
+                rows = [
+                    db.execute(item["sql"], item["params"]).fetchall()
+                    for item in payload["batch"]
+                ]
+        except sqlite3.Error:
+            return httpx.Response(500, request=http_request)
+        return httpx.Response(200, request=http_request, json={"written": bool(rows[0])})
+
     assert http_request.url.path.endswith("/accounts/account/d1/database/database/raw")
     assert http_request.headers["Authorization"] == "Bearer token"
 
-    payload = json.loads(http_request.content)
-
     with sqlite3.connect(path) as db:
+        db.execute("PRAGMA foreign_keys = ON")
         try:
             cursor = db.execute(payload["sql"], payload.get("params", ()))
         except sqlite3.Error as error:
@@ -55,3 +68,17 @@ def engine(request, tmp_path, monkeypatch):
     finally:
         engine.dispose()
         get_engine.cache_clear()
+
+
+@pytest.fixture
+def orphan_member(tmp_path):
+    # 외래 키 검사 도입 전에 손상된 DB를 재현한다.
+    def insert(room_id, user_id):
+        with sqlite3.connect(tmp_path / "game.sqlite3") as db:
+            db.execute("PRAGMA foreign_keys = OFF")
+            db.execute(
+                "INSERT INTO room_members (room_id, user_id, position, is_ready) VALUES (?, ?, 1, 0)",
+                (room_id, user_id),
+            )
+
+    return insert
