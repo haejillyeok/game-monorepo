@@ -2,11 +2,7 @@
 
 Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
 
-[데이터베이스 ERD 생성과 관리](db/erd/README.md)
-
-[사용자 분기 흐름도 생성과 관리](docs/flows/README.md)
-
-[웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)
+[사용자 분기 흐름도](#사용자-분기-흐름도) | [데이터베이스 ERD](#데이터베이스-erd) | [결정 기록](#결정-기록)
 
 ## 로컬 실행
 
@@ -35,9 +31,26 @@ make dev
 
 API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
-## 문서
+## 사용자 분기 흐름도
+
+[![진입, 객실, 게임, 접속과 이탈에 따른 사용자 흐름과 구현 상태](docs/flows/map.png)](docs/flows/map.png)
+
+[상세 흐름도 열기와 갱신 방법](docs/flows/README.md)
+
+## 데이터베이스 ERD
+
+[![사용자와 객실을 연결하는 객실 참가자 테이블과 외래 키](db/erd/schema.png)](db/erd/schema.png)
+
+[ERD 생성과 관리](db/erd/README.md)
+
+## 결정 기록
 
 - [끝말잇기 결정 기록](docs/adr/README.md)
+- [FastAPI 아키텍처 결정 기록](apps/api/docs/adr/README.md)
+- [웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)
+
+## API와 인프라
+
 - API 경로는 `/api/v1`이며, 실행 중인 서버의 `/api/docs`에서 엔드포인트를 확인할 수 있습니다.
 - [인프라 구성도](docs/architecture/haejillyeok.svg)
 - [최초 인프라 설정 가이드](docs/infra-setup.md)
