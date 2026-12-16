@@ -17,9 +17,9 @@
 | 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | 채택, [0012](0012-application-services.md) 참고 |
 | 0012 | [저장소와 애플리케이션 서비스의 책임](0012-application-services.md) | 채택, [0013](0013-transaction-ownership.md) 참고 |
 | 0013 | [트랜잭션 소유권](0013-transaction-ownership.md) | 채택, [0017](0017-top-down-locking.md) 참고 |
-| 0014 | [객실 연결 관리와 만료 처리](0014-room-presence.md) | 채택, 0002, 0009, 0010 후속, [0015](0015-guest-auth.md), [0016](0016-room-coordination.md) 참고 |
+| 0014 | [객실 연결 관리와 만료 처리](0014-room-presence.md) | 채택, 0002, 0009, 0010 후속, [0015](0015-guest-auth.md), [0016](0016-room-coordination.md) 참고, [0025](0025-lobby-list.md) 참고 |
 | 0015 | [HTTP와 WebSocket의 공통 게스트 인증](0015-guest-auth.md) | 채택, [0016](0016-room-coordination.md) 참고 |
-| 0016 | [객실 변경과 접속 기한 확인](0016-room-coordination.md) | 채택, [0017](0017-top-down-locking.md), [0018](0018-room-availability.md) 참고 |
+| 0016 | [객실 변경과 접속 기한 확인](0016-room-coordination.md) | 채택, [0017](0017-top-down-locking.md), [0018](0018-room-availability.md) 참고, [0025](0025-lobby-list.md) 참고 |
 | 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | 채택, [0018](0018-room-availability.md) 참고 |
 | 0018 | [객실 복구와 이용 가능 여부](0018-room-availability.md) | 채택, [0019](0019-room-recovery.md) 참고 |
 | 0019 | [저장 결과 확인과 격리 객실 운영](0019-room-recovery.md) | 채택 |
@@ -28,5 +28,6 @@
 | 0022 | [데이터베이스 ERD 관리](0022-database-erd.md) | 채택, 0005 후속 |
 | 0023 | [객실 참가자 저장](0023-room-members.md) | 채택, 0007과 0010 후속, [0024](0024-room-batch.md) 참고 |
 | 0024 | [객실과 참가자의 일괄 저장](0024-room-batch.md) | 채택, 0003과 0023 후속 |
+| 0025 | [로비의 진행 중 객실 표시](0025-lobby-list.md) | 채택 |
 
 새 결정은 다음 번호의 문서로 추가한다. 기존 결정을 대체하면 이 표에서 이전 기록과 후속 기록을 연결한다.

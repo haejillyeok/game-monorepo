@@ -57,6 +57,10 @@ def test_room_lifecycle(players):
             assert_error(host.post(f"{url}/start"), 409, "ROOM_NOT_READY")
 
     assert host.post(f"{url}/start").status_code == 204
+    assert host.get(ROOMS).json()["data"] == []
+    listed = host.get(ROOMS, params={"include_playing": True}).json()["data"]
+    assert [(item["id"], item["status"]) for item in listed] == [(room["id"], "playing")]
+    assert host.post(f"{ROOMS}/quick-join").status_code == 404
     playing = guest.get(url).json()["data"]
     assert playing["status"] == "playing"
     assert not any(member["ready"] for member in playing["members"])

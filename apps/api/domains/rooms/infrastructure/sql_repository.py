@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from domains.rooms.application.repository import Candidate, RoomRecord, RoomSummary, RoomWriteUncertain
-from domains.rooms.domain.room import MAX_PLAYERS
+from domains.rooms.domain.room import MAX_PLAYERS, RoomStatus
 from storage.batch import BatchUncertain, execute_batch
 
 
@@ -28,9 +28,9 @@ MISSING_PROFILE = """
     )
 """
 MEMBER_COUNT = "(SELECT count(*) FROM room_members WHERE room_id = rooms.id)"
-WAITING = f"""
+AVAILABLE = f"""
     FROM rooms
-    WHERE deleted_at IS NULL AND status = 'waiting'
+    WHERE deleted_at IS NULL
       AND NOT {MISSING_PROFILE}
       AND id NOT IN (SELECT value FROM json_each(:excluded))
       AND {MEMBER_COUNT} BETWEEN 1 AND :capacity
@@ -79,20 +79,22 @@ class SQLRoomRepository:
 
     def search(
         self, user_id: int, term: str, limit: int, offset: int, excluded: set[str],
+        include_playing: bool = False,
     ) -> list[RoomSummary]:
         stmt = text(f"""
-            SELECT id, name, password_hash IS NOT NULL, {MEMBER_COUNT}, {JOINED}
-            {WAITING}
+            SELECT id, name, password_hash IS NOT NULL, {MEMBER_COUNT}, {JOINED}, status
+            {AVAILABLE}
+              AND (status = 'waiting' OR (:include_playing = 1 AND status = 'playing'))
               AND (instr(lower(name), lower(:term)) OR instr(lower(id), lower(:term)))
             {PAGE}
         """)
         rows = self.session.execute(stmt, {
-            "user_id": user_id, "capacity": MAX_PLAYERS, "term": term,
+            "user_id": user_id, "capacity": MAX_PLAYERS, "term": term, "include_playing": int(include_playing),
             "limit": limit, "offset": offset, "excluded": json.dumps(list(excluded)),
         })
         return [
-            RoomSummary(room_id, name, bool(private), count, bool(joined))
-            for room_id, name, private, count, joined in rows
+            RoomSummary(room_id, name, bool(private), count, bool(joined), RoomStatus(status))
+            for room_id, name, private, count, joined, status in rows
         ]
 
     def candidates(
@@ -100,7 +102,8 @@ class SQLRoomRepository:
         excluded: set[str], expiring: set[str],
     ) -> list[Candidate]:
         stmt = text(f"""
-            SELECT id, created_at, rowid {WAITING}
+            SELECT id, created_at, rowid {AVAILABLE}
+              AND status = 'waiting'
               AND password_hash IS NULL
               AND (({MEMBER_COUNT} < :capacity AND NOT {JOINED})
                    OR id IN (SELECT value FROM json_each(:expiring)))

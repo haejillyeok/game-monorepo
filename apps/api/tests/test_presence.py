@@ -93,6 +93,7 @@ def test_search_and_quick_join(client):
     for term in ("별관", room_id[:8]):
         assert client.get(ROOMS, params={"q": term}).json()["data"] == [{
             "id": room_id, "name": "서쪽 별관", "member_count": 1, "is_private": False, "joined": False,
+            "status": "waiting",
         }]
     assert client.post(f"{ROOMS}/quick-join").json()["data"] == room_id
     assert client.post(f"{ROOMS}/quick-join").status_code == 404

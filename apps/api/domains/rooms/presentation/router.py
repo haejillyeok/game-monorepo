@@ -60,10 +60,11 @@ def create_room(
 @router.get("")
 def list_rooms(
     user: CurrentUser, query: RoomQueryDependency, response: Response, q: str = "",
+    include_playing: bool = False,
     limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0, le=2**63 - 1),
 ) -> SuccessResponse[list[RoomSummary]]:
     response.headers["Cache-Control"] = "no-store"
-    return SuccessResponse(data=query.search(user.id, q, limit, offset))
+    return SuccessResponse(data=query.search(user.id, q, limit, offset, include_playing))
 
 
 @router.post("/quick-join", responses=error_responses(404))

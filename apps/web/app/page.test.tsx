@@ -12,7 +12,7 @@ const guest = { data: { public_id: "졸린 토끼#A1B2C3" } };
 
 test("입장 전에는 요청하지 않고 응답을 기다리는 동안 중복 클릭을 막는다", async () => {
   const lookup = Promise.withResolvers<Response>();
-  const request = vi.fn().mockReturnValue(lookup.promise);
+  const request = vi.fn().mockReturnValueOnce(lookup.promise).mockResolvedValue(Response.json({ data: [] }));
   vi.stubGlobal("fetch", request);
   render(<Home />);
 
@@ -34,7 +34,8 @@ test("생성이 실패하면 오류를 알리고 재시도할 때 세션부터 �
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json({ error: { code: "USER_SESSION_REQUIRED" } }, { status: 401 }))
     .mockRejectedValueOnce(new TypeError("연결 끊김"))
-    .mockResolvedValueOnce(Response.json(guest));
+    .mockResolvedValueOnce(Response.json(guest))
+    .mockResolvedValueOnce(Response.json({ data: [] }));
   vi.stubGlobal("fetch", request);
   render(<Home />);
 
@@ -45,6 +46,6 @@ test("생성이 실패하면 오류를 알리고 재시도할 때 세션부터 �
   await screen.findByRole("heading", { name: "로비" });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(request.mock.calls.map(([url]) => url)).toEqual([
-    "/api/v1/users/me", "/api/v1/users", "/api/v1/users/me",
+    "/api/v1/users/me", "/api/v1/users", "/api/v1/users/me", expect.stringMatching(/^\/api\/v1\/rooms\?/),
   ]);
 });
