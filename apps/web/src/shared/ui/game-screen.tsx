@@ -11,7 +11,7 @@ export function GameScreen({ background, overlay, children }: Props) {
 
   return (
     <main
-      className="@container mx-auto flex min-h-dvh max-w-game flex-col items-center bg-cover bg-center text-center"
+      className="@container mx-auto flex h-dvh max-w-game flex-col items-center overflow-y-auto overscroll-y-none bg-cover bg-center text-center *:shrink-0"
       style={{ backgroundImage }}
     >
       {children}
