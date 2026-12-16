@@ -1,5 +1,7 @@
 # 끝말잇기 흐름도
 
+[![사용자 분기 흐름도](map.png)](map.png)
+
 Node.js 22 이상과 npm, Archify 3.3.5, Chrome을 준비한 뒤 저장소 루트에서 실행한다. Archify 설치 위치가 다르면 환경 변수 `ARCHIFY`에 `bin/archify.mjs`의 절대 경로를 지정한다.
 
 ```sh
@@ -17,3 +19,5 @@ node docs/flows/render.mjs
 4. 생성 명령을 다시 실행한다. Archify가 상세도 4개의 근거와 배치를 검증하고 [build.mjs](build.mjs)가 검증된 SVG 좌표를 React Flow에 적용한다. 전체 지도는 별도 배치이므로 다섯 탭을 모두 열어 선과 배지를 확인한다.
 
 Archify 원본 HTML은 같은 디렉터리의 `index.html`, `room.html`, `presence.html`, `game.html`이다. 생성한 JSON과 검증 기록은 `.archify/workflow-game/` 아래 실행별 폴더에 남는다.
+
+README에 표시할 [map.png](map.png)는 갱신한 map.html의 첫 화면을 Chrome에서 2080×1280 크기로 열고 2배 해상도로 캡처해 교체한다.
