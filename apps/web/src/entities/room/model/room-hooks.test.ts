@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { useRoomConnection } from "./use-room-connection";
+import { useRoomList } from "./use-room-list";
+
+const room = {
+  id: "room-1", name: "본관", status: "playing",
+  members: [{ public_id: "토끼#123456", ready: false, is_host: true }],
+};
+const summary = { ...room, member_count: 1, joined: true, is_private: false };
+const request = vi.fn();
+const sockets: Socket[] = [];
+
+class Socket {
+  onmessage?: (event: { data: string }) => void;
+  onclose?: (event: { code: number }) => void;
+  send = vi.fn();
+  close = vi.fn();
+
+  constructor(readonly url: URL) {
+    sockets.push(this);
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", request);
+  vi.stubGlobal("WebSocket", Socket);
+  request.mockImplementation(async () => Response.json({ data: room }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  request.mockReset();
+  sockets.length = 0;
+});
+
+async function tick(ms = 0) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+test("새 검색 시 이전 요청을 취소하고 늦은 응답을 무시한다", async () => {
+  const first = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(first.promise).mockResolvedValueOnce(Response.json({ data: [summary] }));
+  const expire = vi.fn();
+  const { result } = renderHook(() => useRoomList(expire));
+  act(() => result.current.search(" 본관 "));
+  await tick();
+  expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(new URL(request.mock.calls[1][0], location.href).searchParams.get("q")).toBe("본관");
+  first.resolve(Response.json({ data: [] }));
+  await tick();
+  expect(result.current.rooms).toEqual([summary]);
+});
+
+test("목록 자동 갱신은 숨긴 탭에서 멈추고 돌아오면 즉시 실행된다", async () => {
+  request.mockImplementation(async () => Response.json({ data: [] }));
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const expire = vi.fn();
+  renderHook(() => useRoomList(expire));
+  await tick(5000);
+  expect(request).toHaveBeenCalledTimes(2);
+  hidden.mockReturnValue(true);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick(10000);
+  expect(request).toHaveBeenCalledTimes(2);
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("참가자 확인 후 최신 객실 상태를 받고 연결 해제 시 소켓을 닫는다", async () => {
+  const { result, unmount } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  const socket = sockets[0];
+  expect(socket.url.pathname).toBe("/api/v1/rooms/room-1/ws");
+  socket.onmessage?.({ data: "ping" });
+  expect(socket.send).toHaveBeenCalledWith("pong");
+  act(() => socket.onmessage?.({ data: JSON.stringify({ type: "room.snapshot", data: room }) }));
+  expect(result.current.state).toBe("online");
+  unmount();
+  expect(socket.close).toHaveBeenCalledOnce();
+});
+
+test.each([
+  [1000, 409, "ROOM_NOT_MEMBER", "left"],
+  [1008, 401, "USER_SESSION_REQUIRED", "expired"],
+  [1006, 404, "ROOM_NOT_FOUND", "left"],
+] as const)("종료 코드 %i 수신 후 참가 상태를 재확인한다", async (code, status, error, expected) => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  request.mockResolvedValueOnce(Response.json({ error: { code: error } }, { status }));
+  act(() => sockets[0].onclose?.({ code }));
+  await tick(400);
+  expect(result.current.state).toBe(expected);
+  expect(sockets).toHaveLength(1);
+});
+
+test("네트워크 단절은 10초 유예 안에 자동 재접속한다", async () => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  act(() => sockets[0].onclose?.({ code: 1006 }));
+  await tick(300);
+  expect(sockets).toHaveLength(2);
+  act(() => sockets[1].onmessage?.({ data: JSON.stringify({ type: "room.snapshot", data: room }) }));
+  expect(result.current.state).toBe("online");
+});
+
+test("서버 오류가 반복되면 두 번만 재시도한다", async () => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  for (const delay of [300, 700, 5000]) {
+    act(() => sockets.at(-1)?.onclose?.({ code: 1011 }));
+    await tick(delay);
+  }
+  expect(sockets).toHaveLength(3);
+  expect(result.current.state).toBe("offline");
+});

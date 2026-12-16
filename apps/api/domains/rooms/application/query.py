@@ -52,9 +52,11 @@ class RoomQueryService:
         self.users = users
         self.presence = presence
 
-    def search(self, user_id: int, query: str, limit: int, offset: int) -> list[RoomSummary]:
+    def search(
+        self, user_id: int, query: str, limit: int, offset: int, include_playing: bool = False,
+    ) -> list[RoomSummary]:
         return self.rooms.repository.search(
-            user_id, query.strip(), limit, offset, self.presence.quarantined.copy(),
+            user_id, query.strip(), limit, offset, self.presence.quarantined.copy(), include_playing,
         )
 
     def snapshot(self, key: Membership, token: Listener) -> RoomDetail:

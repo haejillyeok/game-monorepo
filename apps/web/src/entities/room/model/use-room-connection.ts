@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { ApiError } from "../../../shared/api";
+import { getRoom, leaveRoom, watchRoom } from "../api/rooms";
+import type { RoomDetail } from "./room";
+
+type State = "connecting" | "online" | "offline" | "expired" | "left";
+const delays = [300, 700, 1500, 2500];
+
+function terminal(error: unknown) {
+  if (!(error instanceof ApiError)) return;
+  if (error.status === 401) return "expired";
+  if (error.code === "ROOM_NOT_MEMBER" || error.code === "ROOM_NOT_FOUND") return "left";
+}
+
+export function useRoomConnection(id: string) {
+  const [room, setRoom] = useState<RoomDetail>();
+  const [state, setState] = useState<State>("connecting");
+  const [attempt, setAttempt] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let close: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    let retries = 0;
+    let since = Date.now();
+
+    function retry(code: number) {
+      if (signal.aborted) return;
+      clearTimeout(timer);
+      close?.();
+      close = undefined;
+      const delay = delays[retries];
+      if (delay === undefined || Date.now() - since + delay >= 9500 || (code === 1011 && retries >= 2)) {
+        setState("offline");
+        return;
+      }
+      retries++;
+      setState("connecting");
+      timer = setTimeout(connect, code === 1000 || code === 1008 ? 0 : delay);
+    }
+
+    async function connect() {
+      try {
+        const current = await getRoom(id, AbortSignal.any([signal, AbortSignal.timeout(2200)]));
+        if (signal.aborted) return;
+        setRoom(current);
+        close = watchRoom(id, snapshot => {
+          clearTimeout(timer);
+          retries = 0;
+          setRoom(snapshot);
+          setState("online");
+        }, code => {
+          if (retries === 0) since = Date.now();
+          retry(code);
+        });
+        timer = setTimeout(() => retry(1006), 3000);
+      } catch (cause) {
+        if (signal.aborted) return;
+        const end = terminal(cause);
+        if (end) setState(end);
+        else retry(1006);
+      }
+    }
+
+    setState("connecting");
+    void connect();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      close?.();
+    };
+  }, [id, attempt]);
+
+  async function leave() {
+    if (leaving) return;
+    setLeaving(true);
+    setError("");
+    try {
+      await leaveRoom(id);
+      setState("left");
+    } catch (cause) {
+      const end = terminal(cause);
+      if (end) setState(end);
+      else setError("퇴장을 확인하지 못했어요. 다시 시도해 주세요.");
+      setLeaving(false);
+    }
+  }
+
+  return { room, state, error, leaving, leave, reconnect: () => setAttempt(n => n + 1) };
+}

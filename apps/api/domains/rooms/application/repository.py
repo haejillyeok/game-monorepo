@@ -26,6 +26,7 @@ class RoomSummary:
     is_private: bool
     member_count: int
     joined: bool
+    status: RoomStatus
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class RoomRepository(Protocol):
 
     def search(
         self, user_id: int, term: str, limit: int, offset: int, excluded: set[str],
+        include_playing: bool = False,
     ) -> list[RoomSummary]: ...
 
     def candidates(
