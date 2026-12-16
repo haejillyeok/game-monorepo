@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { roomListLimit } from "../../../shared/api";
 import { useRoomConnection } from "./use-room-connection";
 import { useRoomList } from "./use-room-list";
 
@@ -55,12 +56,25 @@ test("새 검색 시 이전 요청을 취소하고 늦은 응답을 무시한다
   const search = new URL(url, location.href);
   expect(search.pathname).toBe("/api/v1/rooms");
   expect(Object.fromEntries(search.searchParams)).toEqual({
-    q: "본관", include_playing: "true", limit: "30", offset: "0",
+    q: "본관", include_playing: "true", limit: String(roomListLimit.default), offset: "0",
   });
   expect(init).toMatchObject({ method: "GET", cache: "no-store", credentials: "same-origin" });
   first.resolve(Response.json({ data: [] }));
   await tick();
   expect(result.current.rooms).toEqual([summary]);
+});
+
+test("객실 목록의 다음 페이지는 서버가 지정한 기본 조회 수만큼 건너뛴다", async () => {
+  const items = Array.from({ length: roomListLimit.default }, (_, i) => ({ ...summary, id: String(i) }));
+  request.mockImplementation(async () => Response.json({ data: items }));
+  const expire = vi.fn();
+  const { result } = renderHook(() => useRoomList(expire));
+  await tick();
+  expect(result.current.more).toBe(true);
+  act(() => result.current.loadMore());
+  await tick();
+  const next = new URL(request.mock.calls.at(-1)![0], location.href);
+  expect(next.searchParams.get("offset")).toBe(String(roomListLimit.default));
 });
 
 test("목록 자동 갱신은 숨긴 탭에서 멈추고 돌아오면 즉시 실행된다", async () => {

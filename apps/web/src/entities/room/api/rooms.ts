@@ -1,8 +1,8 @@
-import { roomsApi, roomSocket } from "../../../shared/api";
+import { roomListLimit, roomsApi, roomSocket } from "../../../shared/api";
 import type { RoomDetail } from "../model/room";
 import { isRoomId, roomDetail, roomList } from "./parse";
 
-export const pageSize = 30;
+export const pageSize = roomListLimit.default;
 
 export async function searchRooms(q: string, offset: number, signal: AbortSignal) {
   const params = { q, offset, limit: pageSize, includePlaying: true };

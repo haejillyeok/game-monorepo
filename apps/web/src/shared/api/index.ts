@@ -1,6 +1,7 @@
 import { Configuration, RoomsApi, UsersApi } from "./generated";
 
 export { RoomErrorCode, UserErrorCode, type RoomSnapshot, type RoomSummary, type UserResponse } from "./generated";
+export { roomListLimit } from "./generated/roomList";
 export { roomSocket } from "./generated/socket";
 
 export class ApiError extends Error {
