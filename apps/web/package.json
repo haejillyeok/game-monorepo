@@ -2,9 +2,11 @@
   "name": "game-web",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "api:generate": "uv run --project ../api --locked python scripts/api.py",
+    "api:check": "uv run --project ../api --locked python scripts/api.py --check",
+    "dev": "pnpm api:generate && next dev",
     "build": "next build",
-    "test": "next typegen && tsc --noEmit && vitest run"
+    "test": "pnpm api:check && next typegen && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@fontsource/nanum-brush-script": "^5.3.1",

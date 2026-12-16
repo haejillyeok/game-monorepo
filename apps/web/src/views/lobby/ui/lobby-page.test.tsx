@@ -72,7 +72,11 @@ test("예약 응답 대기 중 중복 제출을 막는다", async () => {
   const form = screen.getByRole("button", { name: "예약 완료" }).closest("form")!;
   fireEvent.submit(form);
   fireEvent.submit(form);
-  expect(request).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request).toHaveBeenLastCalledWith("/api/v1/rooms", expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({ name: "동쪽" }),
+  }));
 });
 
 test("빠른 입장 응답에 유효한 객실 번호가 없으면 화면을 유지한다", async () => {

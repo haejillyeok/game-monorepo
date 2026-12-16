@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from dataclasses import asdict
 
 from anyio import CancelScope
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -9,6 +8,7 @@ from bootstrap.auth import CurrentUser
 from bootstrap.connections import room_connection, snapshot
 from domains.rooms.application.presence import Listener, Membership
 from domains.rooms.domain.errors import NotInRoomError, RoomNotFoundError
+from domains.rooms.presentation.asyncapi import PING, PONG, RoomSnapshot
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -18,7 +18,7 @@ PONG_TIMEOUT = 10
 
 async def heartbeat(socket: WebSocket, started: asyncio.Event, changed: asyncio.Event):
     while True:
-        await socket.send_text("ping")
+        await socket.send_text(PING)
         try:
             async with asyncio.timeout(PONG_TIMEOUT):
                 message = await socket.receive()
@@ -26,7 +26,7 @@ async def heartbeat(socket: WebSocket, started: asyncio.Event, changed: asyncio.
             return 1001
         if message["type"] == "websocket.disconnect":
             return None
-        if message.get("text") != "pong":
+        if message.get("text") != PONG:
             return 1008
         if not started.is_set():
             started.set()
@@ -64,7 +64,7 @@ async def send_snapshots(
         if not presence.connected(key, token):
             return 1000
         if detail != previous:
-            await socket.send_json({"type": "room.snapshot", "data": asdict(detail)})
+            await socket.send_text(RoomSnapshot(data=detail).model_dump_json())
             previous = detail
 
 
