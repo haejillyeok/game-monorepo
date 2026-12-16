@@ -1,0 +1,9 @@
+@theme {
+  --font-brush: "Nanum Brush Script", serif;
+  --color-night: #140f1b;
+  --color-paper: #fff6e4;
+  --color-gold: #ffcf76;
+  --color-wood: #29160f;
+  --container-game: 30rem;
+  --text-action: 1.625rem;
+}
