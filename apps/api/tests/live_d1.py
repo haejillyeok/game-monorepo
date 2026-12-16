@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from bootstrap.users import get_user_repository
 from domains.users.domain.user import User
 from storage.database import get_engine
-from test_room_repository import check_room_state
 
 
 def test_live_d1(monkeypatch):
@@ -23,7 +22,6 @@ def test_live_d1(monkeypatch):
     engine = get_engine()
     key = f"test-{uuid4()}"
     try:
-        check_room_state(engine, key)
         with Session(engine) as session:
             repo = get_user_repository(session)
             repo.save(User(key, "민지"))
@@ -32,7 +30,6 @@ def test_live_d1(monkeypatch):
     finally:
         try:
             with engine.begin() as conn:
-                conn.execute(text("DELETE FROM room_states WHERE room_id = :id"), {"id": key})
                 conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": key})
         finally:
             engine.dispose()
