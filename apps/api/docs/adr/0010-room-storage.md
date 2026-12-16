@@ -1,10 +1,10 @@
 # 0010 객실 저장과 버전 충돌
 
-[D1의 문장별 커밋 제약](0003-database-sessions.md) 때문에 [객실 한 행](../../../../db/migrations/0001_initial.sql)에 참가자와 준비한 손님의 ID 목록을 JSON으로 저장한다. 참가자 목록의 첫 사람이 방장이다. 비공개 객실은 솔트와 비밀번호 해시만 보관한다.
+객실 자체의 상태와 버전은 `rooms`에, 입장 순서와 준비 상태는 [room_members](0023-room-members.md)에 저장한다. 두 테이블을 [한 배치](0024-room-batch.md)로 갱신한다. 비공개 객실은 솔트와 비밀번호 해시만 보관한다.
 
 ## 객실 변경
 
-[객실 서비스](../../domains/rooms/application/service.py)는 입장, 퇴장, 준비, 시작, 설정 변경을 각각 메서드로 제공한다. [매퍼](../../domains/rooms/application/mapper.py)로 활성 객실을 복원하고, 대상이 없으면 `ROOM_NOT_FOUND`로 처리한다. 변경 전후의 상태가 같으면 버전과 수정 시각을 유지하고, 달라지면 한 번만 갱신한다.
+[객실 서비스](../../domains/rooms/application/service.py)는 입장, 퇴장, 준비, 시작, 설정 변경마다 활성 객실을 복원한다. 대상이 없으면 `ROOM_NOT_FOUND`로 처리한다. 변경 전후의 상태가 같으면 버전과 수정 시각을 유지하고, 달라지면 한 번만 갱신한다.
 
 ## 버전 충돌
 

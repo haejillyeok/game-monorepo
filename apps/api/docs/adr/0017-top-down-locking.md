@@ -1,6 +1,6 @@
 # 0017 모든 잠금은 탑다운으로 획득한다
 
-[0013 트랜잭션 소유권](0013-transaction-ownership.md)과 [0016 객실 변경](0016-room-coordination.md)의 후속 결정이다.
+[0013 트랜잭션 소유권](0013-transaction-ownership.md)과 [0014 객실 변경](0014-room-presence.md)의 후속 결정이다.
 
 ## 잠금 순서
 
