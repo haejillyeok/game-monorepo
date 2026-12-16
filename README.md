@@ -4,6 +4,8 @@ Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
 
 [데이터베이스 ERD 생성과 관리](db/erd/README.md)
 
+[사용자 분기 흐름도 생성과 관리](docs/flows/README.md)
+
 ## 로컬 실행
 
 mise와 GNU Make를 설치한 뒤 저장소 루트에서 실행합니다.
