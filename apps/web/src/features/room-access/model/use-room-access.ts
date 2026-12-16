@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { joinRoom, quickJoin, reserveRoom, roomAction, type RoomSummary } from "../../../entities/room";
-import { ApiError } from "../../../shared/api";
+import { ApiError, RoomErrorCode } from "../../../shared/api";
 
 export function useRoomAccess(onEnter: (id: string) => void, onExpired: () => void) {
   const [dialog, setDialog] = useState<{ room?: RoomSummary }>();
@@ -24,7 +24,7 @@ export function useRoomAccess(onEnter: (id: string) => void, onExpired: () => vo
       if (cause instanceof ApiError && cause.status === 401) return onExpired();
       let message = "객실에 연결하지 못했어요. 다시 시도해 주세요.";
       if (cause instanceof ApiError) {
-        message = cause.code === "ROOM_UNAVAILABLE" ? "현재 입장 가능한 객실이 없습니다." : cause.message;
+        message = cause.code === RoomErrorCode.RoomUnavailable ? "현재 입장 가능한 객실이 없습니다." : cause.message;
       }
       if (dialog) setError(message);
       else setNotice(message);

@@ -25,7 +25,37 @@ def contracts(origin):
     return app.openapi(), asyncapi()
 
 
+def validate_room_channel(events):
+    channel = events["channels"]["room"]
+    address = channel["address"]
+    if not address.startswith("/api/") or address.count("{room_id}") != 1:
+        sys.exit("객실 WebSocket 경로와 room_id 매개변수를 확인하세요.")
+
+    directions = {
+        (operation["action"], message["$ref"])
+        for operation in events["operations"].values()
+        if operation["channel"]["$ref"] == "#/channels/room"
+        for message in operation.get("messages", [])
+    }
+    if directions != {
+        ("send", "#/channels/room/messages/ping"),
+        ("send", "#/channels/room/messages/snapshot"),
+        ("receive", "#/channels/room/messages/pong"),
+    }:
+        sys.exit("객실 WebSocket 메시지의 송수신 방향과 채널을 확인하세요.")
+
+    messages = channel["messages"]
+    formats = {"ping": "text/plain", "pong": "text/plain", "snapshot": "application/json"}
+    for name, content_type in formats.items():
+        if messages[name].get("contentType") != content_type:
+            sys.exit(f"객실 {name} 메시지 형식은 {content_type}이어야 합니다.")
+    if messages["snapshot"]["payload"] != {"$ref": "#/components/schemas/RoomSnapshot"}:
+        sys.exit("객실 상태 메시지의 스키마를 확인하세요.")
+
+
 def room_socket(spec, events):
+    validate_room_channel(events)
+
     # OAG가 두 명세의 공통 모델을 한 번만 생성하도록 합친다.
     models = spec["components"]["schemas"]
     for name, schema in events["components"]["schemas"].items():
@@ -34,14 +64,8 @@ def room_socket(spec, events):
 
     channel = events["channels"]["room"]
     messages = channel["messages"]
-    address = channel["address"]
-    if not address.startswith("/api/") or address.count("{room_id}") != 1:
-        sys.exit("객실 WebSocket 경로와 room_id 매개변수를 확인하세요.")
-    if messages["snapshot"]["payload"] != {"$ref": "#/components/schemas/RoomSnapshot"}:
-        sys.exit("객실 상태 메시지의 스키마를 확인하세요.")
-
     constants = {
-        "address": address,
+        "address": channel["address"],
         "ping": messages["ping"]["payload"]["const"],
         "pong": messages["pong"]["payload"]["const"],
         "snapshot": models["RoomSnapshot"]["properties"]["type"]["const"],

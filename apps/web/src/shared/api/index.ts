@@ -1,6 +1,6 @@
 import { Configuration, RoomsApi, UsersApi } from "./generated";
 
-export type { RoomSnapshot, RoomSummary, UserResponse } from "./generated";
+export { RoomErrorCode, UserErrorCode, type RoomSnapshot, type RoomSummary, type UserResponse } from "./generated";
 export { roomSocket } from "./generated/socket";
 
 export class ApiError extends Error {

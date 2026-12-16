@@ -1,4 +1,4 @@
-import { ApiError, usersApi, type UserResponse } from "../../../shared/api";
+import { ApiError, UserErrorCode, usersApi, type UserResponse } from "../../../shared/api";
 
 export type Guest = { publicId: UserResponse["public_id"] };
 
@@ -15,7 +15,7 @@ export async function getGuest(signal: AbortSignal): Promise<Guest | null> {
     const { data } = await usersApi.getMeApiV1UsersMeGet({}, { signal });
     return readGuest(data);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401 && error.code === "USER_SESSION_REQUIRED") {
+    if (error instanceof ApiError && error.status === 401 && error.code === UserErrorCode.UserSessionRequired) {
       return null;
     }
     throw error;
