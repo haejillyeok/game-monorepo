@@ -21,3 +21,9 @@
 @apps/api/docs/adr/README.md
 
 `apps/api/`를 변경할 때는 [API 아키텍처 결정 기록](apps/api/docs/adr/README.md)에서 관련 결정을 먼저 확인한다. 의존성 주입, 라우팅, DB 연결처럼 기존 설계 결정을 바꾸면 후속 ADR을 작성하고 목록에 연결한다.
+
+# 웹 아키텍처
+
+@apps/web/docs/adr/README.md
+
+`apps/web/`를 구현하거나 리뷰하기 전에 [웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)에서 관련 결정과 후속 기록을 확인한다. 기존 설계를 바꾸면 후속 ADR을 작성하고 목록에서 이전 결정과 연결한다.

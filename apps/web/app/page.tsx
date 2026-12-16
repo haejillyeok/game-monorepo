@@ -1,3 +1,12 @@
+"use client";
+
+import { useState } from "react";
+import type { Guest } from "../src/entities/guest";
+import { EntryPage } from "../src/views/entry";
+import { LobbyPage } from "../src/views/lobby";
+
 export default function Home() {
-  return <main><h1>게임 로비</h1></main>;
+  const [guest, setGuest] = useState<Guest>();
+
+  return guest ? <LobbyPage guest={guest} /> : <EntryPage onEnter={setGuest} />;
 }
