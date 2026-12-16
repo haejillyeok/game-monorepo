@@ -1,6 +1,6 @@
 const repository = {
   url: "https://github.com/haejillyeok/game-monorepo.git",
-  revision: "f7999eea9a6bce7e4987561c0d35c2e1209f62fd",
+  revision: "0d647dc4de10bfd36826ed303c1b0f142681eeec",
 };
 
 const source = (path, line, end_line) => ({ path, line, end_line });
@@ -9,10 +9,13 @@ const coordinator = (start, end) => source("apps/api/domains/rooms/application/c
 const guest = source("apps/api/domains/users/presentation/router.py", 42, 62);
 const presence = source("apps/api/domains/rooms/application/presence.py", 13, 130);
 const entry = source("apps/web/src/views/entry/ui/entry-page.tsx", 1, 25);
-const lobby = source("apps/web/src/views/lobby/ui/lobby-page.tsx", 1, 13);
+const lobby = source("apps/web/src/views/lobby/ui/lobby-page.tsx", 1, 128);
+const roomClient = source("apps/web/src/entities/room/api/rooms.ts", 1, 83);
+const roomView = source("apps/web/src/views/room/ui/room-page.tsx", 1, 39);
+const implemented = "FE 구현 / BE 구현";
 const enterLobby = source("apps/web/src/features/enter-lobby/model/enter-lobby.ts", 1, 7);
 const session = source("apps/web/src/entities/guest/api/guest.ts", 16, 30);
-const search = source("apps/api/domains/rooms/presentation/router.py", 60, 67);
+const search = source("apps/api/domains/rooms/presentation/router.py", 60, 68);
 const rules = [
   "0001-play-modes",
   "0002-room-lifecycle",
@@ -79,9 +82,9 @@ export const flows = [
       step("home", "entry", 0, "호텔 해질녘", "바로 입장", "FE 구현 / BE 해당 없음", [entry]),
       step("session", "entry", 1, "내 정보 조회", "게스트 쿠키 확인", "FE 구현 / BE 구현", [enterLobby, session, guest]),
       step("create", "entry", 2, "게스트 생성", "쿠키 발급", "FE 구현 / BE 구현", [enterLobby, session, guest]),
-      step("choose", "entry", 3, "모드 선택", "로비에서 선택", planned, [waiting, mode, lobby]),
+      step("choose", "entry", 3, "모드 선택", "1인 대결 준비 중", "FE 일부 / BE 해당 없음", [waiting, mode, lobby]),
       step("solo", "solo", 3, "AI와 바로 시작", "사람 1명", planned, [mode, waiting]),
-      step("room", "multi", 3, "객실 입장과 준비", "사람 2~4명", api, [waiting, room(122, 168)], "room.html"),
+      step("room", "multi", 3, "객실 입장과 준비", "입장 가능, 준비 미구현", "FE 일부 / BE 구현", [lobby, roomView, room(122, 168)], "room.html"),
       step("start", "multi", 4, "방장이 시작", "객실 상태 변경", api, [room(160, 168)]),
       step("play", "solo", 4, "끝말잇기", "AI 포함 8라운드", planned, [mode, turn], "game.html"),
       step("result", "solo", 5, "결과 공개", "승패 또는 순위", planned, [ranking, vote]),
@@ -119,32 +122,32 @@ export const flows = [
     "객실 | 입장 경로와 시작 조건",
     { host: "방장", join: "객실 찾기", quick: "빠른 입장", fail: "입장 실패" },
     [
-      step("lobby", "join", 0, "멀티플레이", "입장 방법 선택", planned, [waiting, lobby]),
-      step("reserve", "host", 1, "객실 예약", "이름과 공개 여부", api, [coordinator(156, 161), room(98, 120)]),
+      step("lobby", "join", 0, "멀티플레이", "입장 방법 선택", "FE 구현 / BE 해당 없음", [waiting, lobby]),
+      step("reserve", "host", 1, "객실 예약", "이름과 공개 여부", implemented, [lobby, roomClient, room(98, 120)]),
       step("settings", "host", 3, "방장 설정", "이름과 비밀번호", api, [room(98, 120)]),
-      step("search", "join", 1, "번호나 이름 검색", "격리 객실 제외", api, [
+      step("search", "join", 1, "번호나 이름 검색", "격리 객실 제외", implemented, [
         search,
-        waiting,
-        source("apps/api/domains/rooms/application/query.py", 55, 58),
+        lobby,
+        source("apps/api/domains/rooms/application/query.py", 55, 61),
       ]),
-      step("verify", "join", 2, "입장 검사", "비공개는 암호 확인", api, [room(122, 134), waiting]),
-      step("quick", "quick", 1, "빠른 입장", "오래된 공개 객실부터", api, [connection, coordinator(229, 249)]),
+      step("verify", "join", 2, "입장 검사", "비공개는 암호 확인", implemented, [lobby, roomClient, room(122, 134)]),
+      step("quick", "quick", 1, "빠른 입장", "오래된 공개 객실부터", implemented, [lobby, roomClient, coordinator(229, 249)]),
       step(
         "reject",
         "fail",
         2,
         "입장 불가",
         "다른 객실 찾기",
-        api,
-        [room(122, 134), coordinator(229, 249)],
+        implemented,
+        [lobby, room(122, 134), coordinator(229, 249)],
         undefined,
         "진행 중이거나 정원이 찼거나 이미 참가한 객실에는 입장할 수 없다. 비밀번호 오류와 빠른 입장 후보 소진도 실패로 처리한다.",
       ),
-      step("wait", "join", 3, "객실 대기", "새 손님은 준비 전", api, [room(122, 134), waiting]),
+      step("wait", "join", 3, "객실 대기", "새 손님은 준비 전", implemented, [roomView, room(122, 134), waiting]),
       step("ready", "join", 4, "손님 준비와 취소", "손님만 변경 가능", api, [room(149, 158)]),
       step("check", "host", 4, "방장 시작 요청", "손님 1명 이상 필요", api, [room(160, 168)]),
       step("start", "host", 5, "게임 진행 상태", "준비 표시 초기화", api, [room(160, 168)], "game.html"),
-      step("exit", "quick", 3, "퇴장과 재접속", "접속 기한 확인", api, [presence, connection], "presence.html"),
+      step("exit", "quick", 3, "퇴장과 재접속", "수동 재연결", "FE 일부 / BE 구현", [roomView, presence, connection], "presence.html"),
     ],
     [
       ["lobby", "reserve", "생성"],
@@ -177,10 +180,10 @@ export const flows = [
         connection,
         source("docs/adr/0014-room-recovery.md"),
       ]),
-      step("live", "live", 1, "객실 연결 유지", "다른 탭도 확인", api, [presence, connection]),
+      step("live", "live", 1, "객실 연결 유지", "다른 탭도 확인", implemented, [roomClient, roomView, presence]),
       step("grace", "grace", 1, "재접속 대기", "마지막 연결 후 10초", api, [presence, connection]),
-      step("leave", "leave", 1, "모든 탭 퇴장", "게스트 계정 유지", api, [
-        connection,
+      step("leave", "leave", 1, "모든 탭 퇴장", "게스트 계정 유지", implemented, [
+        roomView,
         coordinator(125, 137),
         coordinator(168, 171),
       ]),
