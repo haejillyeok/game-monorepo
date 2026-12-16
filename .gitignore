@@ -39,3 +39,6 @@ apps/web/wrangler.prod.json
 /db/erd/schema.finalize-summary.json
 
 .DS_Store
+
+/.archify/workflow-game/
+/docs/flows/*.html
