@@ -35,7 +35,7 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 [![진입, 객실, 게임, 접속과 이탈에 따른 사용자 흐름과 구현 상태](docs/flows/map.png)](docs/flows/map.png)
 
-[상세 흐름도 열기와 갱신 방법](docs/flows/README.md)
+[서버 구조 보기](docs/flows/server.png) | [상세 흐름도 열기와 갱신 방법](docs/flows/README.md)
 
 ## 데이터베이스 ERD
 

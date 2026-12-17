@@ -3,10 +3,11 @@ import { createRoot } from "react-dom/client";
 import { BaseEdge, ReactFlow, Background, Handle, MarkerType, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./viewer.css";
+import { details } from "./detail-layouts.mjs";
 import { flows } from "./flows.mjs";
 
-const titles = ["전체 흐름", "진입", "객실", "접속과 이탈", "게임"];
-const colors = ["#4f46e5", "#2563eb", "#0d9488", "#dd7026", "#7c3aed"];
+const titles = ["전체 흐름", "진입", "객실", "접속과 이탈", "게임", "서버 구조"];
+const colors = ["#4f46e5", "#2563eb", "#0d9488", "#dd7026", "#7c3aed", "#0369a1"];
 const ports = { l: "left", r: "right", t: "top", b: "bottom" };
 
 // 영역은 전체 지도와 같은 좌표계를 사용한다. 경계는 분기선 뒤에 그린다.
@@ -34,12 +35,12 @@ const regions = [
 ];
 const regionBox = { x: -35, y: -77, width: 2000, height: 1127 };
 
-function Regions() {
-  const { x, y, width, height } = regionBox;
+function Regions({ data }) {
+  const { x, y, width, height, areas } = data;
   return (
     <svg className="regions" width={width} height={height} viewBox={[x, y, width, height].join(" ")}>
-      {regions.map(({ group, title, path }) => (
-        <g key={group} color={colors[group]}>
+      {areas.map(({ group, label, title, path, sections }) => (
+        <g key={label ?? group} color={colors[group]}>
           <path
             d={path}
             fill="currentColor"
@@ -48,10 +49,13 @@ function Regions() {
             strokeOpacity=".35"
             strokeWidth="2"
           />
+          {sections?.map(([x, y, name]) => (
+            <text key={name} x={x} y={y} fill="currentColor" fontSize="21" fontWeight="700">{name}</text>
+          ))}
           <g transform={`translate(${title.join(" ")})`}>
             <rect x="0" y="-13" width="6" height="26" rx="3" fill="currentColor" />
             <text x="18" y="8" fill="currentColor" fontSize="26" fontWeight="800">
-              {titles[group]}
+              {label ?? titles[group]}
             </text>
           </g>
         </g>
@@ -130,8 +134,8 @@ const detours = {
   "6-9": { d: "M475 785 C475 898 635 893 835 903", x: 623, y: 894 },
 };
 
-const starts = ["home", "home", "lobby", "first", "start"];
-const ends = [["rank", "solo", "result"], ["result"], [], ["closed", "result"], ["rank", "solo"]];
+const starts = ["home", "home", "lobby", "first", "start", "register"];
+const ends = [["rank", "solo", "result"], ["result"], [], ["closed", "result"], ["rank", "solo"], ["stop"]];
 
 function Route({ data, style, markerEnd, label, labelStyle, labelBgStyle }) {
   return (
@@ -148,15 +152,15 @@ function Route({ data, style, markerEnd, label, labelStyle, labelBgStyle }) {
   );
 }
 const edgeTypes = { route: Route };
-const layouts = LAYOUTS;
+
 function graph(page) {
-  const layout = layouts[page - 1];
   const flow = flows[page - 1];
+  const layout = flow && details[flow.meta.output];
   const nodes = (
-    flow ? flow.nodes.map((n) => [page, n.id, n.col, flow.lanes.findIndex((l) => l.id === n.lane)]) : overview
+    flow ? flow.nodes.map((n) => [page, n.id, ...layout.nodes[n.id]]) : overview
   ).map(([group, id, x, y], i) => {
     const node = flows[group - 1].nodes.find((n) => n.id === id);
-    const box = layout?.nodes[id];
+    const area = layout?.regions.find((r) => r.members.includes(id));
     const terminal =
       id === starts[page]
         ? "start"
@@ -166,24 +170,27 @@ function graph(page) {
             ? "link"
             : undefined;
     return {
-      style: box && { width: box.w, height: box.h },
+      style: layout && { width: 210, height: 115 },
       id: flow ? id : String(i),
       type: "step",
-      position: box ? { x: box.x, y: box.y } : { x, y },
-      data: { ...node, group, terminal, region: !page && id === "early" ? 3 : group },
+      position: { x, y },
+      data: { ...node, group, terminal, region: area?.group ?? (!page && id === "early" ? 3 : group) },
     };
   });
   const links = flow
     ? flow.edges.map((e) => {
         const a = nodes.find((n) => n.id === e.from).position;
         const b = nodes.find((n) => n.id === e.to).position;
-        const sides = a.x === b.x ? (a.y < b.y ? "bt" : "tb") : a.x < b.x ? "rl" : "lr";
+        const vertical = Math.abs(a.x - b.x) < Math.abs(a.y - b.y);
+        const sides = vertical ? (a.y < b.y ? "bt" : "tb") : a.x < b.x ? "rl" : "lr";
         return [e.from, e.to, sides, e.label, e.role];
       })
     : routes;
   const edges = links.map(([a, b, sides, label, role], i) => {
     const color = role === "return" ? "#805ad5" : role === "error" ? "#dc5462" : "#8291a9";
-    const data = (layout?.edges ?? detours)[a + "-" + b];
+    const key = a + "-" + b;
+    const curve = layout?.curves[key];
+    const data = curve ? { d: curve[0], x: curve[1], y: curve[2] } : !page ? detours[key] : undefined;
     return {
       data,
       id: String(i),
@@ -200,34 +207,19 @@ function graph(page) {
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 17, height: 17 },
     };
   });
-  if (!page) {
-    const { x, y, width, height } = regionBox;
-    nodes.unshift({
-      id: "regions",
-      type: "regions",
-      data: {},
-      position: { x, y },
-      style: { width, height, pointerEvents: "none" },
-      zIndex: -1,
-      selectable: false,
-      focusable: false,
-      draggable: false,
-    });
-  }
-  const xs = [],
-    ys = [];
-  for (const node of nodes) {
-    xs.push(node.position.x, node.position.x + (node.style?.width ?? 190));
-    ys.push(node.position.y, node.position.y + (node.style?.height ?? 115));
-  }
-  for (const edge of edges) {
-    if (!edge.data || !page) continue;
-    edge.data.d.match(/-?[0-9.]+/g).forEach((v, i) => (i % 2 ? ys : xs).push(Number(v)));
-  }
-
-  const x = Math.min(...xs),
-    y = Math.min(...ys);
-  return { nodes, edges, bounds: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y } };
+  const bounds = layout ? { x: 0, y: 0, width: layout.width, height: layout.height } : regionBox;
+  nodes.unshift({
+    id: "regions",
+    type: "regions",
+    data: { ...bounds, areas: layout?.regions ?? regions },
+    position: { x: bounds.x, y: bounds.y },
+    style: { width: bounds.width, height: bounds.height, pointerEvents: "none" },
+    zIndex: -1,
+    selectable: false,
+    focusable: false,
+    draggable: false,
+  });
+  return { nodes, edges, bounds };
 }
 
 function Step({ data }) {
@@ -312,7 +304,7 @@ function MapView({ page, change }) {
           {detail.sources.map((s) => (
             <a
               key={s.path}
-              href={
+              href={!flows[detail.group - 1].meta.repository ? "../../" + s.path :
                 flows[0].meta.repository.url.replace(/\.git$/, "") +
                 "/blob/" +
                 flows[0].meta.repository.revision +
