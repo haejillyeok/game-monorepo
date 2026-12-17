@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, FastAPI
 
 from bootstrap.auth import require_guest
-from bootstrap.presence import lifespan
+from bootstrap.lifespan import lifespan
 from bootstrap.responses import register_error_handlers
 from domains.rooms.presentation.asyncapi import room_asyncapi
 from domains.rooms.presentation.router import router as rooms_router

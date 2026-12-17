@@ -58,7 +58,7 @@ class RoomQueryService:
     ) -> list[RoomSummary]:
         game = self.rooms.games.resolve(game_type)
         return self.rooms.repository.search(
-            user_id, query.strip(), limit, offset, self.presence.quarantined.copy(),
+            user_id, query.strip(), limit, offset, self.presence.excluded_rooms(),
             game.game_type, game.policy.max_players, include_playing,
         )
 
@@ -89,7 +89,7 @@ class RoomQueryService:
             return detail
 
     def get_detail(self, room_id: str, user: User) -> RoomDetail:
-        if room_id in self.presence.quarantined:
+        if self.presence.is_quarantined(room_id):
             raise RoomNotFoundError()
         try:
             with self.rooms.transaction():

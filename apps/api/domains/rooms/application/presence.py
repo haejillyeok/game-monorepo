@@ -3,8 +3,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from weakref import WeakValueDictionary
+
+from domains.rooms.application.recovery import Membership, RoomRecovery
+from domains.rooms.application.scheduling import SchedulePolicy
 
 if TYPE_CHECKING:
     from domains.rooms.application.query import RoomDetail
@@ -12,43 +15,38 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 CONNECT_SECONDS = 20
 RECONNECT_SECONDS = 10
+RETRY_SECONDS = 1
 type Listener = Callable[[], None]
-type Membership = tuple[str, int]
 
 
 @dataclass(frozen=True)
-class PendingMembership:
-    entering: bool
+class RoomWork:
+    kind: Literal["expire", "membership", "update"]
     deadline: float
-
-
-@dataclass(frozen=True)
-class PendingUpdate:
-    version: int
-    deadline: float
+    user_id: int | None = None
+    policy: SchedulePolicy = field(
+        default_factory=lambda: SchedulePolicy(retry_interval=RETRY_SECONDS),
+    )
 
 
 @dataclass
 class Connection:
     sockets: set[Listener] = field(default_factory=set)
     deadline: float | None = None
+    retry_at: float | None = None
+    awaiting_first_socket: bool = True
+
+    @property
+    def expiry_at(self) -> float | None:
+        return self.retry_at if self.retry_at is not None else self.deadline
 
 
-class RoomPresence:
-    """한 API 프로세스에서 객실별로 입장, 재연결, 퇴장 확정을 직렬화한다."""
-
-    def __init__(self, clock=monotonic):
-        self.clock = clock
-        self.restart_deadline = clock() + CONNECT_SECONDS
-        self.pending: dict[Membership, PendingMembership] = {}
-        self.pending_updates: dict[str, PendingUpdate] = {}
-        self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
-        self._rooms: dict[str, dict[int, Connection]] = {}
+class RoomLockRegistry:
+    def __init__(self):
         self._locks: WeakValueDictionary[str, Lock] = WeakValueDictionary()
         self._registry_lock = Lock()
-        self.quarantined: set[str] = set()
 
-    def lock(self, room_id: str) -> Lock:
+    def get(self, room_id: str) -> Lock:
         # 잠금을 기다리는 동안에는 레지스트리 잠금을 보유하지 않는다.
         with self._registry_lock:
             lock = self._locks.get(room_id)
@@ -57,6 +55,23 @@ class RoomPresence:
                 self._locks[room_id] = lock
             return lock
 
+
+class RoomPresence:
+    """한 API 프로세스에서 객실별로 입장, 재연결, 퇴장 확정을 직렬화한다."""
+
+    def __init__(self, clock=monotonic, *, wake: Callable[[str], None] | None = None):
+        self.clock = clock
+        self.wake = wake or (lambda _: None)
+        self.restart_deadline = clock() + CONNECT_SECONDS
+        self.recovery = RoomRecovery(self.wake)
+        self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
+        self._rooms: dict[str, dict[int, Connection]] = {}
+        self._locks = RoomLockRegistry()
+        self._quarantined: set[str] = set()
+
+    def lock(self, room_id: str) -> Lock:
+        return self._locks.get(room_id)
+
     def notify(self, room_id: str):
         self.snapshots.pop(room_id, None)
         # 객실 잠금 안에서는 전송을 기다리지 않고 연결별 작업만 깨운다.
@@ -64,15 +79,25 @@ class RoomPresence:
             for notify in connection.sockets:
                 notify()
 
+    def is_quarantined(self, room_id: str) -> bool:
+        return room_id in self._quarantined
+
+    def excluded_rooms(self) -> set[str]:
+        return self._quarantined.copy()
+
+    def restore_room(self, room_id: str, members: tuple[int, ...]):
+        self._quarantined.discard(room_id)
+        for member in members:
+            self.restore((room_id, member))
+
     def quarantine(self, room_id: str):
         # 호출자는 해당 객실의 잠금을 보유한다.
         self.notify(room_id)
-        self.pending_updates.pop(room_id, None)
-        self.quarantined.add(room_id)
-        self._rooms.pop(room_id, None)
-        for key in self.pending.copy():
-            if key[0] == room_id:
-                self.pending.pop(key, None)
+        self.recovery.discard(room_id)
+        self._quarantined.add(room_id)
+        for user_id in self._rooms.pop(room_id, {}):
+            self.recovery.clear_result((room_id, user_id))
+        self.wake(room_id)
         logger.error("객실 복원 실패. 객실을 격리합니다. id=%s", room_id)
 
     def tracked(self, room_id: str) -> bool:
@@ -81,10 +106,47 @@ class RoomPresence:
     def get(self, key: Membership) -> Connection | None:
         return self._rooms.get(key[0], {}).get(key[1])
 
+    def awaiting_first_socket(self, key: Membership) -> bool:
+        connection = self.get(key)
+        return connection is not None and connection.awaiting_first_socket
+
+    def all_expired(self, room_id: str) -> bool:
+        members = self._rooms.get(room_id, {})
+        now = self.clock()
+        return bool(members) and all(
+            member.deadline is not None and member.deadline <= now for member in members.values()
+        )
+
+    def schedule(self, room_id: str) -> tuple[RoomWork, ...] | None:
+        """빈 튜플은 상태 변경을 기다리는 객실이고 None은 정리할 객실이다."""
+        with self.lock(room_id):
+            return self.schedule_locked(room_id)
+
+    def schedule_locked(self, room_id: str) -> tuple[RoomWork, ...] | None:
+        # 호출자가 객실 잠금을 보유한 채 예약을 다시 확인한다.
+        members = self._rooms.get(room_id, {})
+        pending = self.recovery.pending_memberships(room_id)
+        update = self.recovery.pending_update(room_id)
+        if not members and not pending and not update:
+            return None
+
+        work = []
+        confirmation = SchedulePolicy(first_delay=RETRY_SECONDS, retry_interval=RETRY_SECONDS)
+        if update:
+            work.append(RoomWork("update", update.deadline, policy=confirmation))
+        for user_id, change in pending:
+            work.append(RoomWork("membership", change.deadline, user_id, policy=confirmation))
+        for user_id, connection in members.items():
+            if connection.expiry_at is None:
+                continue
+            if self.recovery.pending_membership((room_id, user_id)) is None:
+                work.append(RoomWork("expire", connection.expiry_at, user_id))
+        return tuple(work)
+
     def restore(self, key: Membership):
         if self.get(key) is None:
             # 먼저 재접속해도 저장 결과를 확인하고 다른 참가자에게 알릴 때까지 pending을 유지한다.
-            pending = self.pending.get(key)
+            pending = self.recovery.pending_membership(key)
             deadline = pending.deadline if pending and pending.entering else self.restart_deadline
             self.expect(key, deadline)
 
@@ -93,14 +155,28 @@ class RoomPresence:
         if deadline is None:
             deadline = self.clock() + CONNECT_SECONDS
         members[key[1]] = Connection(deadline=deadline)
+        self.wake(key[0])
 
     def expired(self, key: Membership) -> bool:
         state = self.get(key)
         deadline = state.deadline if state else None
         return deadline is not None and deadline <= self.clock()
 
+    def change_deferred(self, key: Membership) -> bool:
+        if self.recovery.pending_membership(key) is not None:
+            return True
+        state = self.get(key)
+        return state is not None and state.retry_at is not None and state.retry_at > self.clock()
+
+    def defer_expiry(self, key: Membership):
+        state = self.get(key)
+        if state is not None and self.recovery.pending_membership(key) is None:
+            state.retry_at = self.clock() + RETRY_SECONDS
+            self.wake(key[0])
+
     def forget(self, key: Membership):
-        self.pending.pop(key, None)
+        self.recovery.clear_pending(key)
+        self.recovery.clear_result(key)
         members = self._rooms.get(key[0])
         if members is not None:
             removed = members.pop(key[1], None)
@@ -109,13 +185,18 @@ class RoomPresence:
                     notify()
             if not members:
                 del self._rooms[key[0]]
+        self.wake(key[0])
 
     def attach(self, key: Membership, token: Listener):
         members = self._rooms.setdefault(key[0], {})
         current = members.setdefault(key[1], Connection())
         self.snapshots.pop(key[0], None)
+        self.recovery.clear_result(key)
+        current.awaiting_first_socket = False
         current.sockets.add(token)
         current.deadline = None
+        current.retry_at = None
+        self.wake(key[0])
 
     def detach(self, key: Membership, token: Listener):
         with self.lock(key[0]):
@@ -125,6 +206,7 @@ class RoomPresence:
             current.sockets.remove(token)
             if not current.sockets:
                 current.deadline = self.clock() + RECONNECT_SECONDS
+                self.wake(key[0])
                 if not any(member.sockets for member in self._rooms[key[0]].values()):
                     self.snapshots.pop(key[0], None)
 

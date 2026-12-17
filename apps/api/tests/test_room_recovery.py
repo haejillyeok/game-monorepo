@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -6,12 +7,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from bootstrap.presence import recover, sweep
+from room_work import sweep
+
+from bootstrap.presence import recover
+from bootstrap.room_tasks import RoomTaskManager
 from bootstrap.rooms import get_room_service
 from bootstrap.users import get_user_service
 from domains.rooms.application.coordinator import RoomCoordinator
 from domains.rooms.application.maintenance import inspect_room
 from domains.rooms.application.presence import CONNECT_SECONDS, RoomPresence
+from domains.rooms.application.recovery import PendingMembership, PendingUpdate
 from domains.rooms.domain.errors import RoomVersionConflictError
 from domains.users.domain.errors import UserInRoomError
 from main import app
@@ -80,7 +85,7 @@ def test_d1_confirm_lost_write_without_repeating_it(client, engine, monkeypatch,
 
 @pytest.mark.parametrize("engine", ["d1"], indirect=True)
 def test_reconnect_before_sweep_notifies_host_of_unconfirmed_join(client, engine, monkeypatch):
-    monkeypatch.setattr("bootstrap.presence.sweep", lambda _: None)
+    monkeypatch.setattr("domains.rooms.application.presence.RETRY_SECONDS", 60)
     room_id = create(client)
     presence = client.app_state["presence"]
     events = []
@@ -95,10 +100,10 @@ def test_reconnect_before_sweep_notifies_host_of_unconfirmed_join(client, engine
         coordinator = RoomCoordinator(get_room_service(session), presence)
         assert coordinator.attach(key, lambda: None)
 
-    sweep(presence)
-    sweep(presence)
+    sweep(presence, room_id)
+    sweep(presence, room_id)
     assert events == [room_id]
-    assert key not in presence.pending
+    assert presence.recovery.pending_membership(key) is None
     assert presence.get(key).deadline is None
 
 
@@ -113,7 +118,7 @@ def test_d1_unconfirmed_join_expires_even_if_first_check_failed(client, engine, 
     lose_response(monkeypatch, "UPDATE rooms", fail_read=True)
     assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
     now += CONNECT_SECONDS + 1
-    sweep(presence)
+    sweep(presence, room_id)
     with Session(engine) as session:
         assert get_room_service(session).find_by_id(room_id).members == (10000000,)
 
@@ -130,7 +135,7 @@ def test_restart_deadline_is_shared_even_before_recovery(client, engine):
         assert presence.expired((room_id, 10000000))
         fresh = coordinator.create("신규", 10000000, None)
         assert presence.get((fresh.id, 10000000)).deadline == now + CONNECT_SECONDS
-    sweep(presence)
+    sweep(presence, room_id)
     assert client.get(f"{ROOMS}/{room_id}").status_code == 404
 
 
@@ -149,8 +154,8 @@ def test_missing_profile_blocks_entry_and_recovery(client, engine, missing, orph
     assert client.post(f"{ROOMS}/quick-join").json()["data"] == good
     restarted = RoomPresence()
     recover(restarted)
-    assert bad in restarted.quarantined
-    assert good not in restarted.quarantined
+    assert restarted.is_quarantined(bad)
+    assert not restarted.is_quarantined(good)
 
 
 @pytest.mark.parametrize("problem", ["invalid", "missing"])
@@ -199,11 +204,11 @@ def test_late_commit_after_empty_read_is_detected(client, engine, monkeypatch):
     monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
     assert client.post(f"{ROOMS}/{room_id}/join").status_code == 500
     key = room_id, 10000001
-    deadline = presence.pending[key].deadline
+    deadline = presence.recovery.pending_membership(key).deadline
     request, kwargs = delayed.pop()
     original(request, **kwargs)
-    sweep(presence)
-    assert key not in presence.pending
+    sweep(presence, room_id)
+    assert presence.recovery.pending_membership(key) is None
     assert presence.get(key).deadline == deadline
 
 
@@ -234,8 +239,8 @@ def test_lost_update_notifies_once(client, engine, monkeypatch, operation, fail_
         response = client.post(f"{url}/start")
 
     assert response.status_code == (500 if fail_read else 204)
-    sweep(presence)
-    sweep(presence)
+    sweep(presence, room_id)
+    sweep(presence, room_id)
     assert events == [room_id]
     assert len(writes) == 1
 
@@ -262,9 +267,264 @@ def test_late_update_refreshes_open_socket(client, engine, monkeypatch):
         assert socket.receive_json()["data"]["name"] == "별관"
         monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
         assert client.patch(url, json={"name": "신관"}).status_code == 500
-        assert room_id in presence.pending_updates
+        assert presence.recovery.pending_update(room_id) is not None
         assert len(delayed) == 1
         send(delayed[0])
-        sweep(presence)
-        assert room_id not in presence.pending_updates
+        sweep(presence, room_id)
+        assert presence.recovery.pending_update(room_id) is None
         assert socket.receive_json()["data"]["name"] == "신관"
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+@pytest.mark.parametrize("late_commit", [True, False])
+def test_expiry_waits_for_original_write_result(client, engine, monkeypatch, late_commit):
+    room_id = create(client)
+    original = httpx.Client.send
+    writes = []
+
+    def delay(request, **kwargs):
+        if first_sql(request).startswith("UPDATE rooms"):
+            writes.append((request, kwargs))
+            if len(writes) == 1:
+                raise httpx.ReadTimeout("저장 결과 미확인", request=request)
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(delay))
+
+    async def scenario():
+        now = 100
+        manager = RoomTaskManager()
+        presence = manager.presence
+        presence.clock = lambda: now
+        key = room_id, 10000000
+
+        async def wait_for_retry(at):
+            async with asyncio.timeout(2):
+                while True:
+                    task = manager.task_for(room_id)
+                    if task and any(
+                        work.kind == "membership" and task.schedule.scheduled_at(work) == at
+                        for work in presence.schedule(room_id) or ()
+                    ):
+                        return
+                    await asyncio.sleep(0.005)
+
+        try:
+            presence.expect(key, deadline=now)
+            await wait_for_retry(101)
+            deadline = presence.recovery.pending_membership(key).deadline
+            now += 1
+            manager.wake(room_id)
+            await wait_for_retry(102)
+            assert len(writes) == 1
+            assert presence.recovery.pending_membership(key).deadline == deadline
+
+            with Session(engine) as session:
+                coordinator = RoomCoordinator(get_room_service(session), presence)
+                with pytest.raises(RoomVersionConflictError):
+                    coordinator.leave(*key)
+            assert len(writes) == 1
+
+            if late_commit:
+                request, kwargs = writes[0]
+                original(request, **kwargs)
+                now += 1
+            else:
+                now = deadline
+            manager.wake(room_id)
+            async with asyncio.timeout(2):
+                while room_id in manager.active_rooms():
+                    await asyncio.sleep(0.005)
+            assert len(writes) == (1 if late_commit else 2)
+            assert presence.schedule(room_id) is None
+        finally:
+            await manager.close()
+
+    asyncio.run(scenario())
+
+
+def test_expiry_snapshot_is_invalid_after_reconnect(client, engine):
+    room_id = create(client)
+    key = room_id, 10000000
+    presence = RoomPresence()
+    presence.expect(key, deadline=0)
+    expiry, = presence.schedule(room_id)
+    def token():
+        pass
+
+    presence.attach(key, token)
+
+    with Session(engine) as session:
+        service = get_room_service(session)
+        RoomCoordinator(service, presence).process_work(room_id, expiry)
+        assert service.find_by_id(room_id).members == (key[1],)
+    assert presence.connected(key, token)
+
+
+@pytest.mark.parametrize("operation", ["membership", "update"])
+def test_read_started_before_deadline_cannot_confirm_missing_write(client, engine, monkeypatch, operation):
+    room_id = create(client)
+    now = 119.9
+    presence = RoomPresence(lambda: now)
+    key = room_id, 10000000
+    presence.expect(key, 90)
+    if operation == "membership":
+        presence.recovery.mark_pending(key, PendingMembership(False, 120))
+    else:
+        presence.recovery.register_update(room_id, PendingUpdate(1, 120))
+
+    with Session(engine) as session:
+        service = get_room_service(session)
+        coordinator = RoomCoordinator(service, presence)
+        read = service.repository.find_by_id
+
+        def delayed_read(room_id):
+            nonlocal now
+            result = read(room_id)
+            now = 121
+            return result
+
+        monkeypatch.setattr(service.repository, "find_by_id", delayed_read)
+        job = presence.schedule(room_id)[0]
+        coordinator.process_work(room_id, job)
+        assert job in presence.schedule(room_id)
+        coordinator.process_work(room_id, job)
+        assert job not in presence.schedule(room_id)
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_quick_join_skips_uncertain_expiry_but_not_uncertain_join(client, monkeypatch, engine):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    presence = client.app_state["presence"]
+    original = httpx.Client.send
+    writes = []
+
+    def intercept(request, **kwargs):
+        if first_sql(request).startswith("UPDATE rooms"):
+            writes.append(request)
+            if len(writes) == 1:
+                raise httpx.ReadTimeout("퇴장 응답 유실", request=request)
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+    with presence.lock(first):
+        presence.get((first, 10000000)).deadline = 0
+    response = client.post(f"{ROOMS}/quick-join")
+    assert response.json()["data"] == second
+    assert len(writes) == 2
+    assert not presence.recovery.pending_membership((first, 10000000)).entering
+
+    create(client)
+    client.post("/api/v1/users")
+    writes.clear()
+    response = client.post(f"{ROOMS}/quick-join")
+    assert response.status_code == 500
+    assert len(writes) == 1
+    assert presence.recovery.pending_membership((second, 10000002)).entering
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+@pytest.mark.parametrize("committed", [True, False])
+@pytest.mark.parametrize("fail_read", [True, False])
+def test_quick_retry_waits_for_previous_join(client, engine, monkeypatch, committed, fail_read):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    presence = client.app_state["presence"]
+    now = 100
+    presence.clock = lambda: now
+    original = httpx.Client.send
+    writes = []
+    failed = []
+
+    def intercept(request, **kwargs):
+        if first_sql(request).startswith("UPDATE rooms"):
+            writes.append((request, kwargs))
+            if len(writes) == 1:
+                raise httpx.ReadTimeout("입장 결과 미확인", request=request)
+        if fail_read and writes and first_sql(request).startswith("SELECT") and not failed:
+            failed.append(request)
+            raise httpx.ReadTimeout("입장 확인 조회 실패", request=request)
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+    quick = f"{ROOMS}/quick-join"
+    assert client.post(quick).status_code == 500
+    assert bool(failed) == fail_read
+    assert client.post(quick).status_code == 409
+    assert len(writes) == 1
+    if committed:
+        request, kwargs = writes[0]
+        assert original(request, **kwargs).json()["written"]
+    else:
+        now += CONNECT_SECONDS
+    sweep(presence, first)
+
+    assert client.post(quick).json()["data"] == first
+    assert len(writes) == (1 if committed else 2)
+    assert not has_joined(client, second)
+
+    if committed:
+        with client.websocket_connect(f"wss://game.test{ROOMS}/{first}/ws",
+                                      headers={"origin": "https://game.test"}) as socket:
+            assert socket.receive_text() == "ping"
+            assert client.post(quick).json()["data"] == second
+
+
+def has_joined(client, room_id):
+    return next(r["joined"] for r in client.get(ROOMS).json()["data"] if r["id"] == room_id)
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_quick_join_skips_failed_expiry_confirmation(client, engine, monkeypatch):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    presence = client.app_state["presence"]
+    original = httpx.Client.send
+    failures = []
+
+    def intercept(request, **kwargs):
+        sql = first_sql(request)
+        if not failures and sql.startswith("UPDATE rooms"):
+            failures.append("write")
+            raise httpx.ReadTimeout("퇴장 결과 미확인", request=request)
+        if failures == ["write"] and sql.startswith("SELECT") and "FROM rooms" in sql:
+            failures.append("read")
+            raise httpx.ReadTimeout("확인 조회 실패", request=request)
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", staticmethod(intercept))
+    with presence.lock(first):
+        presence.get((first, 10000000)).deadline = 0
+    response = client.post(f"{ROOMS}/quick-join")
+    assert failures == ["write", "read"]
+    assert response.status_code == 200
+    assert response.json()["data"] == second
+    assert not presence.recovery.pending_membership((first, 10000000)).entering
+
+
+def test_quarantine_releases_only_affected_pending_joins():
+    presence = RoomPresence()
+    recovery = presence.recovery
+    recovery.mark_pending(("one", 1), PendingMembership(True, 100))
+    recovery.mark_pending(("two", 1), PendingMembership(True, 100))
+    with presence.lock("one"):
+        presence.quarantine("one")
+    with pytest.raises(RoomVersionConflictError):
+        with recovery.quick_join(1):
+            pytest.fail("다른 객실에 미확인 입장이 남아 있습니다.")
+    with presence.lock("two"):
+        presence.quarantine("two")
+    with recovery.quick_join(1) as previous:
+        assert previous is None
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_quick_join_remembers_immediately_confirmed_lost_write(client, engine, monkeypatch):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    writes = lose_response(monkeypatch, "UPDATE rooms")
+    for _ in range(2):
+        assert client.post(f"{ROOMS}/quick-join").json()["data"] == first
+    assert len(writes) == 1
+    assert not has_joined(client, second)
