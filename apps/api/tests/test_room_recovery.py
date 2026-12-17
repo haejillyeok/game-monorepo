@@ -1,5 +1,6 @@
 import asyncio
 import json
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from domains.rooms.application.presence import CONNECT_SECONDS, RoomPresence
 from domains.rooms.application.recovery import PendingMembership, PendingUpdate
 from domains.rooms.domain.errors import RoomVersionConflictError
 from domains.users.domain.errors import UserInRoomError
+from domains.word_chain.rules import SubmitWord
 from main import app
 
 ROOMS = "/api/v1/rooms"
@@ -530,3 +532,37 @@ def test_quick_join_remembers_immediately_confirmed_lost_write(client, engine, m
         assert client.post(f"{ROOMS}/quick-join").json()["data"] == first
     assert len(writes) == 1
     assert not has_joined(client, second)
+
+
+def test_recovery_page_cannot_overwrite_a_newer_turn(engine, monkeypatch):
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = users.create_guest().id, users.create_guest().id
+        rooms = get_room_service(db)
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("복구 중 제출", host, None)
+        coordinator.join(room.id, guest, None)
+        coordinator.set_ready(room.id, guest, True)
+        coordinator.start(room.id, host)
+        first = next(job for job in presence.schedule(room.id) if job.kind == "game")
+        original_lock = presence.lock
+
+        @contextmanager
+        def submit_before_lock(room_id):
+            # 목록을 읽은 직후, 복구 작업이 잠금을 얻기 전에 다음 턴을 저장한다.
+            monkeypatch.setattr(presence, "lock", original_lock)
+            action = SubmitWord(first.match_id, host, first.game_deadline - 5, "a", 0, "사과")
+            coordinator.apply_action(room_id, action)
+            with original_lock(room_id):
+                yield
+
+        monkeypatch.setattr(presence, "lock", submit_before_lock)
+        coordinator.recover()
+        current = next(job for job in presence.schedule(room.id) if job.kind == "game")
+        assert current.game_deadline == first.game_deadline + 5
+        coordinator.process_work(room.id, first)
+        monkeypatch.setattr("domains.rooms.application.coordinator.time", lambda: current.game_deadline)
+        coordinator.process_work(room.id, current)
+        restored = rooms.find_by_id(room.id).session.state
+        assert restored.turn == 2 and restored.scores == (5, -10)

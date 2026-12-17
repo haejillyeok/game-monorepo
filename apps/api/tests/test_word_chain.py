@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from domains.games.domain import GameSession, InvalidAction, PlayerLeft, TurnDeadline
+from domains.word_chain.lexicon import can_continue
 from domains.word_chain.rules import SubmitWord, WordChainRules
 
 
@@ -68,3 +69,19 @@ def test_non_current_departure_does_not_restart_timer():
     next_state = result.apply(TurnDeadline("m", state.next_deadline, state.next_deadline))
     assert next_state.turn == 2
     assert next_state.view(3)["current"] == 1
+
+
+def test_reject_dead_end_before_it_blocks_every_remaining_turn():
+    state = WordChainRules().start((1, 2))
+    now = state.next_deadline - 8
+    blocked = state.apply(SubmitWord("m", 1, now, "a", 0, "요셉"))
+    assert blocked.words == ()
+    assert blocked.turn == 0 and blocked.next_deadline == state.next_deadline
+    assert blocked.scores == (0, 0) and "한방" in blocked.message
+    assert blocked.apply(SubmitWord("m", 1, now, "b", 0, "사과")).words == ("사과",)
+
+
+def test_only_unused_follow_up_can_keep_a_chain_open():
+    # 사전에서 숍으로 시작하는 명사는 숍제 하나뿐이다.
+    assert can_continue("워크숍", ())
+    assert not can_continue("워크숍", ("숍제",))

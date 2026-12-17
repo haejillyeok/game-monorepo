@@ -5,10 +5,9 @@ from time import time
 from domains.games.domain import (
     GameEvent, GamePolicy, GameRestoreError, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline,
 )
-from domains.word_chain.lexicon import NOUNS, judge
+from domains.word_chain.lexicon import MAX_PLAYERS, NOUNS, ROUNDS, judge
 
 ROLES = ("쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지")
-ROUNDS = 8
 SECONDS = 10
 MAX_ATTEMPTS = 50
 LEGACY_START = time()
@@ -112,7 +111,7 @@ class WordChainRules:
     game_type = "word_chain"
     policy = GamePolicy(
         min_players=2,
-        max_players=4,
+        max_players=MAX_PLAYERS,
         require_ready=True,
         start_requirement="손님이 한 명 이상 있어야 하며 모든 손님이 준비를 마쳐야 합니다.",
     )
@@ -144,7 +143,7 @@ class WordChainRules:
             return False
 
         n = len(state.players)
-        if not 1 <= n <= 4 or len(set(state.players)) != n:
+        if not 1 <= n <= MAX_PLAYERS or len(set(state.players)) != n:
             return False
         if not all(type(uid) is int and uid > 0 for uid in (*state.players, *state.active)):
             return False

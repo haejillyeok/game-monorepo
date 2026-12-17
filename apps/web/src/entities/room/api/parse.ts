@@ -32,6 +32,7 @@ export type WordChainState = {
   turn: number;
   current: number | null;
   deadline: number | null;
+  remaining_ms?: number;
   message: string;
   words: string[];
   players: { role: string; score: number; rank: number; member: number | null }[];
@@ -57,7 +58,8 @@ export function isWordChain(value: unknown, count: number): value is WordChainSt
   }
   if (members.size !== count) return false;
   return value.finished ? value.current === null && value.deadline === null
-    : integer(value.current, 0, count - 1) && Number.isFinite(value.deadline);
+    : integer(value.current, 0, count - 1) && Number.isFinite(value.deadline)
+      && integer(value.remaining_ms, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function gameView(value: unknown, status: unknown, count: number): boolean {

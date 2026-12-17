@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { submitWord, type RoomDetail, type WordChainState } from "../../entities/room";
 
 type Props = {
@@ -10,21 +10,26 @@ type Props = {
 };
 
 function Turn({ room, matchId, game, me, disabled }: Props) {
-  const [now, setNow] = useState(Date.now);
+  const remaining = Math.min(10000, game.remaining_ms!);
+  const end = useRef(Infinity);
+  const [left, setLeft] = useState(remaining / 1000);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const current = room.members[game.current!];
   const mine = current.public_id === me;
-  const left = Math.max(0, Math.min(10, game.deadline! - now / 1000));
   const last = game.words.at(-1);
   const word = draft.trim();
   const blocked = !mine || disabled || sending || !left;
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    // 같은 턴에 늦게 도착한 응답으로 제한 시간이 늘어나지 않게 한다.
+    end.current = Math.min(end.current, performance.now() + remaining);
+    const tick = () => setLeft(Math.max(0, end.current - performance.now()) / 1000);
+    tick();
+    const timer = setInterval(tick, 100);
     return () => clearInterval(timer);
-  }, []);
+  }, [remaining]);
 
   async function submit() {
     if (blocked || !word) return;

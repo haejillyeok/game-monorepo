@@ -13,7 +13,8 @@
 | 0005 | [객실 URL과 여러 탭의 퇴장 동기화](0005-room-connection.md) | [0006 API 클라이언트 생성](0006-api-contracts.md), [0009 객실 채팅](0009-room-chat.md) |
 | 0006 | [OpenAPI와 AsyncAPI 기반 웹 클라이언트 생성](0006-api-contracts.md) | [0007 명세 검증](0007-contract-validation.md) |
 | 0007 | [클라이언트 생성 전 명세 검증](0007-contract-validation.md) | [0008 참가자별 게임 정보](0008-player-game-view.md), [0009 객실 채팅](0009-room-chat.md) |
-| 0008 | [객실 상태에서 참가자별 게임 정보를 검증한다](0008-player-game-view.md) | |
+| 0008 | [객실 상태에서 참가자별 게임 정보를 검증한다](0008-player-game-view.md) | [0010 턴 시간](0010-turn-clock.md) |
 | 0009 | [객실 연결에서 채팅 전송 결과를 확인한다](0009-room-chat.md) | |
+| 0010 | [서버가 보낸 잔여 시간으로 턴을 표시한다](0010-turn-clock.md) | |
 
 여러 화면에 영향을 주는 설계 결정을 추가할 때는 다음 번호를 쓴다. 결정이 바뀌면 후속 기록에 변경 이유와 이전 문서 링크를 남기고 이 표에서 두 결정을 연결한다. 사용자 흐름이나 구현 상태가 달라지면 [흐름도 관리 기준](../../../../docs/adr/0015-user-flows.md)도 따른다.

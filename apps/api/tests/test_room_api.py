@@ -184,6 +184,9 @@ def test_word_chain_full_match(players):
             assert host.post(f"{url}/words", json=body).status_code == 204
             assert host.post(f"{url}/words", json={**body, "request_id": "stale"}).status_code == 409
 
+    # 마지막 단어의 응답이 유실되어도 재전송은 성공하고 새 요청은 거절한다.
+    assert guest.post(f"{url}/words", json=body).status_code == 204
+    assert guest.post(f"{url}/words", json={**body, "request_id": "late"}).status_code == 409
     result = guest.get(url).json()["data"]
     assert result["status"] == "finished"
     state = result["game"]["state"]
@@ -194,3 +197,20 @@ def test_word_chain_full_match(players):
     assert all(p["score"] == 80 for p in state["players"])
     assert host.post(f"{url}/leave").status_code == 204
     assert guest.get(url).json()["data"]["game"]["state"]["players"][1]["member"] == 0
+
+
+@pytest.mark.parametrize(("change", "status"), [({"word": "가"}, 422), ({"match_id": "old"}, 409)])
+def test_invalid_word_request_does_not_change_turn(players, change, status):
+    host, guest = players
+    room_id = host.post(ROOMS, json={"name": "판정"}).json()["data"]["id"]
+    url = f"{ROOMS}/{room_id}"
+    assert guest.post(f"{url}/join").status_code == 204
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert host.post(f"{url}/start").status_code == 204
+    game = host.get(url).json()["data"]["game"]
+    body = {"match_id": game["match_id"], "turn": 0, "word": "사과", "request_id": "first"}
+    assert host.post(f"{url}/words", json={**body, **change}).status_code == status
+    state = host.get(url).json()["data"]["game"]["state"]
+    assert state["turn"] == 0 and state["players"][0]["score"] == 0
+    assert state["deadline"] == game["state"]["deadline"]
+    assert host.post(f"{url}/words", json=body).status_code == 204
