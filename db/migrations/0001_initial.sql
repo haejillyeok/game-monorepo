@@ -23,7 +23,10 @@ CREATE TABLE rooms (
     version INTEGER NOT NULL CHECK (version >= 1),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TEXT
+    deleted_at TEXT,
+    game_type TEXT NOT NULL DEFAULT 'word_chain',
+    match_id TEXT,
+    game_state TEXT
 );
 
 CREATE TABLE room_members (

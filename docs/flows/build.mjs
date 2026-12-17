@@ -1,10 +1,38 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
+import { details } from "./detail-layouts.mjs";
 import { flows } from "./flows.mjs";
 
-export async function bundle(file, folder) {
+function checkLayout({ meta, nodes, edges }) {
+  const layout = details[meta.output];
+  const members = layout.regions.flatMap((area) => area.members);
+  const ids = nodes.map((node) => node.id).sort().join(" ");
+  if (ids !== members.sort().join(" ") || ids !== Object.keys(layout.nodes).sort().join(" ")) {
+    throw new Error(`${meta.output}의 카드마다 위치와 영역을 하나씩 지정하세요.`);
+  }
+
+  for (const [i, { id }] of nodes.entries()) {
+    const [x, y] = layout.nodes[id];
+    if (x < 0 || y < 0 || x + 210 > layout.width || y + 115 > layout.height) {
+      throw new Error(`${meta.output}에서 ${id} 카드가 화면을 벗어납니다.`);
+    }
+    for (const other of nodes.slice(i + 1)) {
+      const [a, b] = layout.nodes[other.id];
+      if (Math.abs(x - a) < 210 && Math.abs(y - b) < 115) {
+        throw new Error(`${meta.output}에서 ${id}와 ${other.id} 카드가 겹칩니다.`);
+      }
+    }
+  }
+  for (const key of Object.keys(layout.curves)) {
+    if (!edges.some((edge) => edge.id === key)) {
+      throw new Error(`${meta.output}에 ${key} 경로가 없습니다.`);
+    }
+  }
+}
+
+export async function bundle(file) {
+  flows.forEach(checkLayout);
   const { outputFiles } = await build({
     entryPoints: ["docs/flows/viewer.jsx"],
     bundle: true,
@@ -12,7 +40,6 @@ export async function bundle(file, folder) {
     write: false,
     outfile: "viewer.js",
     define: {
-      LAYOUTS: JSON.stringify(flows.map((flow) => layout(flow, folder))),
       "process.env.NODE_ENV": '"production"',
     },
   });
@@ -24,29 +51,4 @@ export async function bundle(file, folder) {
     <title>해질녘 | 끝말잇기 흐름도</title><style>${content(".css")}</style>
     <div id="root"></div><script>${content(".js")}</script></html>`,
   );
-}
-
-// Archify가 검증한 상세도의 카드 위치와 우회 경로를 React Flow 좌표로 변환한다.
-function layout(flow, folder) {
-  const html = readFileSync(join(folder, flow.meta.output), "utf8");
-  const svg = html.split("<!-- Edge labels -->")[1];
-  const nodes = {};
-  for (const node of flow.nodes) {
-    const block = html.split(`id="node-${node.id}"`)[1].split("</g>")[0];
-    const [, x, y, w, h] = block.match(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/);
-    nodes[node.id] = { x: x * 2.1, y: y * 1.72, w: w * 2.1, h: h * 1.72 };
-  }
-  const edges = {};
-  for (const edge of flow.edges) {
-    const key = `data-edge-id="${edge.id}"`;
-    const path = html
-      .split(key)[1]
-      .split("/>")[0]
-      .match(/ d="([^"]+)"/)[1];
-    let i = 0;
-    const d = path.replace(/[\d.]+/g, (n) => n * (i++ % 2 ? 1.72 : 2.1));
-    const label = edge.label && svg.split(key)[1].match(/<text x="([^"]+)" y="([^"]+)"/);
-    edges[edge.id] = { d, x: label && label[1] * 2.1, y: label && (label[2] - 3) * 1.72 };
-  }
-  return { nodes, edges };
 }

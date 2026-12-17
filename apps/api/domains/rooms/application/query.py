@@ -1,7 +1,9 @@
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 
+from domains.games.domain import GameSession
 from domains.rooms.application.mapper import RoomRestoreError
-from domains.rooms.application.presence import Listener, Membership, RoomPresence
+from domains.rooms.application.presence import Listener, Membership, RoomPresence, SnapshotEntry
 from domains.rooms.application.repository import RoomSummary
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain.errors import NotInRoomError, RoomNotFoundError, RoomMemberUnavailableError
@@ -20,12 +22,20 @@ class Member:
 
 
 @dataclass(frozen=True)
+class GameView:
+    game_type: str
+    match_id: str
+    state: dict[str, object]
+
+
+@dataclass(frozen=True)
 class RoomDetail:
     id: str
     name: str
     status: RoomStatus
     is_private: bool
     members: list[Member]
+    game: GameView | None
 
     @classmethod
     def from_room(cls, room: Room, profiles: dict[int, User]) -> "RoomDetail":
@@ -43,7 +53,13 @@ class RoomDetail:
                 ready=member_id in room.ready_guests,
             ))
 
-        return cls(room.id, room.name, room.status, room.is_private, members)
+        return cls(room.id, room.name, room.status, room.is_private, members, None)
+
+    def with_game(self, session: GameSession | None, user_id: int) -> "RoomDetail":
+        if session is None:
+            return self
+        view = GameView(session.game_type, session.match_id, deepcopy(session.state.view(user_id)))
+        return replace(self, game=view)
 
 
 class RoomQueryService:
@@ -54,9 +70,12 @@ class RoomQueryService:
 
     def search(
         self, user_id: int, query: str, limit: int, offset: int, include_playing: bool = False,
+        *, game_type: str | None = None,
     ) -> list[RoomSummary]:
+        game = self.rooms.games.resolve(game_type)
         return self.rooms.repository.search(
-            user_id, query.strip(), limit, offset, self.presence.quarantined.copy(), include_playing,
+            user_id, query.strip(), limit, offset, self.presence.excluded_rooms(),
+            game.game_type, game.policy.max_players, include_playing,
         )
 
     def snapshot(self, key: Membership, token: Listener) -> RoomDetail:
@@ -67,26 +86,26 @@ class RoomQueryService:
                 raise NotInRoomError()
 
             cached = self.presence.snapshots.get(room_id)
-            if cached is None:
-                try:
-                    with self.rooms.transaction():
-                        room = self.rooms.find_by_id(room_id)
-                        if room is None:
-                            raise RoomNotFoundError()
-                        profiles = self.users.find_by_ids(room.members)
-                    cached = room.members, RoomDetail.from_room(room, profiles)
-                except (RoomRestoreError, RoomMemberUnavailableError) as exc:
-                    self.presence.quarantine(room_id)
-                    raise RoomNotFoundError() from exc
-                self.presence.snapshots[room_id] = cached
+            if cached is not None:
+                return cached.for_member(user_id)
 
-            members, detail = cached
-            if user_id not in members:
-                raise NotInRoomError()
-            return detail
+            try:
+                with self.rooms.transaction():
+                    room = self.rooms.find_by_id(room_id)
+                    if room is None:
+                        raise RoomNotFoundError()
+                    profiles = self.users.find_by_ids(room.members)
+                detail = RoomDetail.from_room(room, profiles)
+            except (RoomRestoreError, RoomMemberUnavailableError) as exc:
+                self.presence.quarantine(room_id)
+                raise RoomNotFoundError() from exc
+
+            entry = SnapshotEntry(room.members, detail, room.session)
+            self.presence.snapshots.store(room_id, entry)
+            return entry.for_member(user_id)
 
     def get_detail(self, room_id: str, user: User) -> RoomDetail:
-        if room_id in self.presence.quarantined:
+        if self.presence.is_quarantined(room_id):
             raise RoomNotFoundError()
         try:
             with self.rooms.transaction():
@@ -106,7 +125,7 @@ class RoomQueryService:
             profiles = self.users.find_by_ids(others) if others else {}
         profiles[user.id] = user
         try:
-            return RoomDetail.from_room(room, profiles)
+            return RoomDetail.from_room(room, profiles).with_game(room.session, user.id)
         except RoomMemberUnavailableError:
             self.rooms.require_no_transaction()
             with self.presence.lock(room_id):

@@ -19,7 +19,7 @@ def inspect_room(rooms: RoomService, room_id: str, *, archive_version: int | Non
             raise RoomNotFoundError()
 
         try:
-            restore_room(record)
+            restore_room(record, rooms.games)
         except RoomRestoreError:
             reason = "객실 데이터 복원 실패"
             require_missing = False

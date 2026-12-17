@@ -7,17 +7,19 @@
 | 번호 | 결정 | 근거 | 후속 기록 |
 | --- | --- | --- | --- |
 | 0001 | [플레이 모드와 참가자 구성](0001-play-modes.md) | 룰북 1장 | |
-| 0002 | [객실 입장과 게임 시작](0002-room-lifecycle.md) | Mobile 0.1 로비와 객실, 룰북 6장 | [0012 접속 기한](0012-room-presence.md) |
+| 0002 | [객실 입장과 게임 시작](0002-room-lifecycle.md) | Mobile 0.1 로비와 객실, 룰북 6장 | [0012 접속 기한](0012-room-presence.md), [0016 입장 재요청](0016-room-entry-retries.md) |
 | 0003 | [턴 진행과 단어 판정](0003-word-validation.md) | 룰북 2장, 3장 | |
 | 0004 | [단어 점수와 감점 누적](0004-word-scoring.md) | 룰북 3장, 6장 | |
 | 0005 | [AI 추리 투표와 점수](0005-ai-voting.md) | 룰북 4장, 5장 | |
 | 0006 | [최종 순위와 동점 처리](0006-ranking.md) | 룰북 1장, 5장 | |
 | 0007 | [게임 중 이탈과 조기 종료](0007-player-departure.md) | 룰북 5장, 6장 | [0012 이탈 확정](0012-room-presence.md) |
 | 0011 | [게스트 닉네임과 태그 자동 생성](0011-guest-profile.md) | 사용자 식별 | |
-| 0012 | [객실 접속과 이탈 확정](0012-room-presence.md) | [0002 입장](0002-room-lifecycle.md), [0007 이탈](0007-player-departure.md) | [0013 계정 삭제](0013-guest-deletion.md), [0014 재시작](0014-room-recovery.md) |
+| 0012 | [객실 접속과 이탈 확정](0012-room-presence.md) | [0002 입장](0002-room-lifecycle.md), [0007 이탈](0007-player-departure.md) | [0013 계정 삭제](0013-guest-deletion.md), [0014 재시작](0014-room-recovery.md), [0016 입장 재요청](0016-room-entry-retries.md) |
 | 0013 | [객실 참가 중 게스트 계정 삭제 제한](0013-guest-deletion.md) | [0012 이탈 확정](0012-room-presence.md) | [0014 격리 객실 폐쇄](0014-room-recovery.md) |
 | 0014 | [재시작 후 접속 기한과 격리 객실 폐쇄](0014-room-recovery.md) | [0012 접속](0012-room-presence.md), [0013 계정 삭제](0013-guest-deletion.md) | |
 | 0015 | [사용자 분기 흐름도 관리](0015-user-flows.md) | [0002 입장](0002-room-lifecycle.md), [0003 턴 진행](0003-word-validation.md), [0012 접속](0012-room-presence.md), [API 0022 ERD](../../apps/api/docs/adr/0022-database-erd.md) | |
+| 0016 | [빠른 입장 재요청과 전원 만료 객실](0016-room-entry-retries.md) | [0002 객실 입장](0002-room-lifecycle.md), [0012 접속 기한](0012-room-presence.md) | [0017 첫 연결 전 재사용](0017-quick-join-before-connection.md) |
+| 0017 | [첫 연결 전에는 빠른 입장 결과를 재사용한다](0017-quick-join-before-connection.md) | [0016 재요청](0016-room-entry-retries.md) | |
 
 ## 통합 이력
 

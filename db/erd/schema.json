@@ -134,6 +134,18 @@
         {
           "name": "deleted_at",
           "type": "TEXT NULL"
+        },
+        {
+          "name": "game_type",
+          "type": "TEXT"
+        },
+        {
+          "name": "match_id",
+          "type": "TEXT NULL"
+        },
+        {
+          "name": "game_state",
+          "type": "TEXT NULL"
         }
       ],
       "tag": "코어"

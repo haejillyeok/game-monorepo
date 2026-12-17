@@ -4,7 +4,7 @@
 
 [서버 시작 시 복구](../../bootstrap/presence.py)는 만료 검사와 별도로 실행한다. [RoomPresence](../../domains/rooms/application/presence.py)를 만들 때 기존 참가자의 [재접속 기한](../../../../docs/adr/0014-room-recovery.md)을 한 번 정한다. 복구보다 연결 요청이 먼저 와도 같은 기한을 적용한다.
 
-[조정자](../../domains/rooms/application/coordinator.py)는 활성 객실을 ID 순으로 100개씩 읽고 페이지마다 누락된 프로필을 확인한다. 마지막 ID를 기준으로 다음 페이지를 읽는다. [잠금 순서](0017-top-down-locking.md)에 따라 조회 트랜잭션을 끝낸 뒤 객실별로 잠금을 잡고 접속 기한을 등록한다. DB 조회에 실패하면 5초 뒤 복구를 재시도한다.
+[복구 서비스](../../domains/rooms/application/recovery_service.py)는 활성 객실을 ID 순으로 100개씩 읽고 페이지마다 누락된 프로필을 확인한다. 마지막 ID를 기준으로 다음 페이지를 읽는다. [잠금 순서](0017-top-down-locking.md)에 따라 조회 트랜잭션을 끝낸 뒤 객실별로 잠금을 잡고 접속 기한을 등록한다. DB 조회에 실패하면 5초 뒤 복구를 재시도한다.
 
 ## 격리와 접근 제한
 

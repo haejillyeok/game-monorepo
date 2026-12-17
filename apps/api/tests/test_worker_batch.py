@@ -23,13 +23,16 @@ def test_worker_batch(engine, monkeypatch, tmp_path):
         return httpx.Response(200, request=request, json={"written": True})
 
     monkeypatch.setattr(httpx.Client, "send", staticmethod(capture))
-    room = RoomRecord("r", "별관", "waiting", "[10000001,10000000]", "[]", None, 1)
+    room = RoomRecord("r", "별관", "waiting", "[10000001,10000000]", "[]", None, 1, "word_chain")
     with Session(engine) as session:
         repository = SQLRoomRepository(session)
         repository.insert(room)
         repository.update(replace(room, ready_guests="[10000000]"))
         repository.update(replace(room, members="[10000000]"))
         repository.update(replace(room, version=2, members="[10000001]", ready_guests="invalid"))
+        repository.update(replace(
+            room, version=2, status="playing", match_id="test-match", game_state='{"finished":false}',
+        ))
 
     test = Path(__file__).resolve().parents[3] / "infra/deploy/web/test-d1-batch.mjs"
     subprocess.run(["node", test], input=json.dumps(requests), text=True, cwd=tmp_path,

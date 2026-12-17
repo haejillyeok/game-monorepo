@@ -7,6 +7,7 @@ import { useRoomList } from "./use-room-list";
 
 const room = {
   id: "room-1", name: "본관", status: "playing", is_private: false,
+  game: { game_type: "word_chain", match_id: "match-1", state: { finished: false } },
   members: [{ public_id: "토끼#123456", display_name: "토끼", tag: "123456", ready: false, is_host: true }],
 };
 const summary = { ...room, member_count: 1, joined: true };
@@ -103,6 +104,7 @@ test("참가자 확인 후 최신 객실 상태를 받고 연결 해제 시 소�
   expect(socket.send).toHaveBeenCalledWith("pong");
   act(() => socket.onmessage?.({ data: JSON.stringify({ type: "room.snapshot", data: room }) }));
   expect(result.current.state).toBe("online");
+  expect(result.current.room?.game).toEqual(room.game);
   unmount();
   expect(socket.close).toHaveBeenCalledOnce();
 });
@@ -162,3 +164,15 @@ test("통신 장애로 재시도한 횟수는 연속 서버 오류에 포함하�
   act(() => sockets.at(-1)?.onmessage?.({ data: JSON.stringify({ type: "room.snapshot", data: room }) }));
   expect(result.current.state).toBe("online");
 });
+
+test.each([null, { ...room.game, match_id: "" }, { ...room.game, state: [] }])(
+  "잘못된 판 상태를 수신하면 현재 화면을 유지하고 소켓을 닫는다 (%#)",
+  async game => {
+    const { result } = renderHook(() => useRoomConnection(room.id));
+    await tick();
+    const message = { type: "room.snapshot", data: { ...room, game } };
+    act(() => sockets[0].onmessage?.({ data: JSON.stringify(message) }));
+    expect(sockets[0].close).toHaveBeenCalledWith(4001, "Invalid snapshot");
+    expect(result.current.room?.game).toEqual(room.game);
+  },
+);

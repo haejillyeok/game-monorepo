@@ -10,8 +10,12 @@
 
 ## 빠른 입장
 
-`POST /api/v1/rooms/quick-join`은 [빠른 입장 규칙](../../../../docs/adr/0002-room-lifecycle.md)에 따라 입장한 객실 ID를 반환한다. [조정자](../../domains/rooms/application/coordinator.py)는 생성 시각과 행 번호를 기준으로 한 번에 20개씩 후보를 조회한다.
+`POST /api/v1/rooms/quick-join`은 [빠른 입장 규칙](../../../../docs/adr/0002-room-lifecycle.md)에 따라 입장한 객실 ID를 반환한다. [매칭 서비스](../../domains/rooms/application/matchmaking.py)는 생성 시각과 행 번호를 기준으로 한 번에 20개씩 후보를 조회한다.
 
 기한이 지난 참가자가 있는 공개 대기 객실은 만실이어도 후보에 넣는다. 오래된 객실을 건너뛰지 않도록 [객실 잠금 안에서 만료를 처리](0014-room-presence.md)한 뒤 입장을 시도한다. 입장할 수 없으면 다음 후보로 넘어간다.
 
 [버전 충돌](0010-room-storage.md)이 발생하면 같은 객실의 최신 상태에서 한 번 더 시도한다. 또 충돌하면 409를 반환한다. 후보를 모두 소진했을 때만 404를 반환한다.
+
+[참가자가 확정되지 않은 후보](0032-shared-expiry-policy.md)는 버전 충돌 재시도 없이 건너뛴다. 입장 요청 자체의 저장 결과가 불확실하면 추가 입장을 시도하지 않는다.
+
+동일 사용자의 동시 요청과 뒤늦게 확인한 입장 결과는 [빠른 입장 재요청 정책](0033-quick-join-recovery.md)을 따른다.

@@ -1,11 +1,12 @@
 import pytest
 
+from bootstrap.games import GAMES
 from domains.rooms.domain import errors
 from domains.rooms.domain.room import Room, RoomStatus
 
 
 def test_private_room_checks_password_before_adding_guest():
-    room = Room(" 별관 ", 10000000, password="달빛")
+    room = Room(" 별관 ", 10000000, password="달빛", game=GAMES.resolve())
     assert room.name == "별관"
     assert room.is_private
     for password in (None, "wrong"):
@@ -19,9 +20,9 @@ def test_private_room_checks_password_before_adding_guest():
 
 def test_invalid_settings_leave_room_unchanged():
     with pytest.raises(errors.InvalidRoomNameError):
-        Room(" ", 10000000)
+        Room(" ", 10000000, game=GAMES.resolve())
 
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     with pytest.raises(errors.HostRequiredError):
         room.configure(10000002, "본관", password=None)
     with pytest.raises(errors.InvalidRoomPasswordError):
@@ -38,7 +39,7 @@ def test_invalid_settings_leave_room_unchanged():
 
 
 def test_capacity_and_duplicate_join():
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     for guest in (10000001, 10000002, 10000003):
         room.join(guest)
         room.set_ready(guest, True)
@@ -51,7 +52,7 @@ def test_capacity_and_duplicate_join():
 
 
 def test_only_host_can_start_with_at_least_one_guest_and_all_ready():
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     with pytest.raises(errors.RoomNotReadyError):
         room.start(10000000)
     with pytest.raises(errors.GuestRequiredError):
@@ -82,7 +83,7 @@ def test_only_host_can_start_with_at_least_one_guest_and_all_ready():
 
 
 def test_waiting_room_transfers_host_and_resets_returning_guest():
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     for guest in (10000001, 10000002):
         room.join(guest)
         room.set_ready(guest, True)
@@ -101,7 +102,7 @@ def test_waiting_room_transfers_host_and_resets_returning_guest():
 
 
 def test_departure_during_game_prevents_reentry_and_finishes_at_one_human():
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     for guest in (10000001, 10000002):
         room.join(guest)
         room.set_ready(guest, True)

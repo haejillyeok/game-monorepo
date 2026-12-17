@@ -6,7 +6,9 @@ import pytest
 from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
-from bootstrap.presence import recover, sweep
+from room_work import sweep
+
+from bootstrap.presence import recover
 from bootstrap.users import get_guest_tokens
 from domains.rooms.application.presence import CONNECT_SECONDS, RECONNECT_SECONDS, RoomPresence
 from main import app
@@ -44,7 +46,7 @@ def test_disconnect_reconnect_and_multiple_tabs(client):
         with connect(client, room_id) as second:
             assert second.receive_text() == "ping"
         now += CONNECT_SECONDS + 1
-        sweep(presence)
+        sweep(presence, room_id)
         assert client.get(f"{ROOMS}/{room_id}").status_code == 200
 
     assert presence.get(key).deadline == now + RECONNECT_SECONDS
@@ -52,10 +54,10 @@ def test_disconnect_reconnect_and_multiple_tabs(client):
     with connect(client, room_id) as socket:
         assert socket.receive_text() == "ping"
         now += 2
-        sweep(presence)
+        sweep(presence, room_id)
         assert client.get(f"{ROOMS}/{room_id}").status_code == 200
     now += RECONNECT_SECONDS
-    sweep(presence)
+    sweep(presence, room_id)
     assert client.get(f"{ROOMS}/{room_id}").status_code == 404
     assert client.get("/api/v1/users/me").status_code == 200
 
@@ -79,9 +81,9 @@ def test_server_restart_and_unconnected_players(client):
     now = 0
     restarted = RoomPresence(lambda: now)
     recover(restarted)
-    sweep(restarted)
+    sweep(restarted, room_id)
     now += CONNECT_SECONDS
-    sweep(restarted)
+    sweep(restarted, room_id)
     assert client.get(f"{ROOMS}/{room_id}").status_code == 404
 
 
@@ -96,7 +98,7 @@ def test_search_and_quick_join(client):
             "status": "waiting",
         }]
     assert client.post(f"{ROOMS}/quick-join").json()["data"] == room_id
-    assert client.post(f"{ROOMS}/quick-join").status_code == 404
+    assert client.post(f"{ROOMS}/quick-join").json()["data"] == room_id
     assert client.get(f"{ROOMS}/{room_id}").status_code == 200
 
 
@@ -117,7 +119,7 @@ def test_expired_host_transfers_room_and_old_socket_cannot_remove_rejoin(client)
     with connect(client, room_id) as current:
         assert current.receive_text() == "ping"
         now += CONNECT_SECONDS + 1
-        sweep(presence)
+        sweep(presence, room_id)
         members = client.get(url).json()["data"]["members"]
         assert len(members) == 1
         assert members[0]["is_host"] and not members[0]["ready"]
@@ -170,7 +172,7 @@ def test_expired_player_ends_game_and_cannot_rejoin(client):
     with connect(client, room_id) as host:
         assert host.receive_text() == "ping"
         presence.clock = lambda: time.monotonic() + CONNECT_SECONDS + 1
-        sweep(presence)
+        sweep(presence, room_id)
         assert client.get(url).json()["data"]["status"] == "finished"
 
     client.cookies.clear()
@@ -300,7 +302,7 @@ def test_snapshot_after_expiry_and_reconnect(client):
     with connect(client, room_id) as guest:
         assert len(initial_snapshot(guest)["data"]["members"]) == 2
         presence.clock = lambda: time.monotonic() + CONNECT_SECONDS + 1
-        sweep(presence)
+        sweep(presence, room_id)
         update = guest.receive_json()
         assert update["data"]["members"][0]["is_host"]
         assert len(update["data"]["members"]) == 1
@@ -400,3 +402,98 @@ def test_snapshot_failure_closes_and_allows_reconnect(client, monkeypatch):
 
     with connect(client, room_id) as host:
         assert initial_snapshot(host)["data"]["id"] == room_id
+
+
+def test_room_task_expires_without_requests(client):
+    room_id = create(client)
+    presence = client.app_state["presence"]
+    key = room_id, 10000000
+    with presence.lock(room_id):
+        presence.expect(key, presence.clock() + 0.03)
+
+    limit = time.monotonic() + 2
+    while presence.tracked(room_id) and time.monotonic() < limit:
+        time.sleep(0.01)
+    assert not presence.tracked(room_id)
+    assert client.get(f"{ROOMS}/{room_id}").status_code == 404
+
+
+def test_quick_join_reuses_first_success_until_socket_connects(client):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    quick = f"{ROOMS}/quick-join"
+    assert client.post(quick).json()["data"] == first
+    presence = client.app_state["presence"]
+    key = first, 10000001
+    deadline = presence.get(key).deadline
+    assert client.post(quick).json()["data"] == first
+    assert presence.get(key).deadline == deadline
+    assert presence.get((second, key[1])) is None
+    with connect(client, first) as socket:
+        initial_snapshot(socket)
+        assert client.post(quick).json()["data"] == second
+
+
+def test_game_views_are_private_across_http_sockets_and_tabs(client, monkeypatch):
+    from test_game_contracts import CounterRules
+    from domains.games.registry import GameRegistry
+
+    monkeypatch.setattr("bootstrap.rooms.GAMES", GameRegistry(CounterRules()))
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host_cookie = client.cookies["guest_session"]
+    assert client.get(url).json()["data"]["game"] is None
+    with connect(client, room_id) as host:
+        initial_snapshot(host)
+        client.post("/api/v1/users")
+        guest_cookie = client.cookies["guest_session"]
+        client.post(f"{url}/join")
+        host.receive_json()
+        with connect(client, room_id) as guest, connect(client, room_id) as guest_tab:
+            initial_snapshot(guest)
+            initial_snapshot(guest_tab)
+            client.cookies.clear()
+            client.cookies.set("guest_session", host_cookie)
+            assert client.post(f"{url}/start").status_code == 204
+            east = host.receive_json()["data"]
+            west = guest.receive_json()["data"]
+            assert guest_tab.receive_json()["data"] == west
+            assert client.get(url).json()["data"] == east
+            client.cookies.clear()
+            client.cookies.set("guest_session", guest_cookie)
+            assert client.get(url).json()["data"] == west
+            assert east["game"]["match_id"] == west["game"]["match_id"]
+            assert east["game"]["state"] == {"count": 0, "seat": "east"}
+            assert west["game"]["state"] == {"count": 0, "seat": "west"}
+            assert set(west["game"]) == {"match_id", "game_type", "state"}
+            assert "private-data" not in str(east) + str(west)
+
+
+def test_guest_view_failure_only_closes_guest_socket(client, monkeypatch):
+    from test_game_contracts import CounterRules, CounterState
+    from domains.games.registry import GameRegistry
+
+    def project(state, user_id):
+        if user_id == 10000001:
+            raise ValueError("손님 정보 생성 실패")
+        return {"count": state.count}
+
+    monkeypatch.setattr("bootstrap.rooms.GAMES", GameRegistry(CounterRules()))
+    monkeypatch.setattr(CounterState, "view", project)
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    owner = client.cookies["guest_session"]
+    client.post("/api/v1/users")
+    assert client.post(f"{url}/join").status_code == 204
+    with connect(client, room_id) as guest:
+        initial_snapshot(guest)
+        client.cookies.clear()
+        client.cookies.set("guest_session", owner)
+        with connect(client, room_id) as host:
+            initial_snapshot(host)
+            assert client.post(f"{url}/start").status_code == 204
+            with pytest.raises(WebSocketDisconnect) as closed:
+                guest.receive_json()
+            assert closed.value.code == 1011
+            assert host.receive_json()["data"]["game"]["state"] == {"count": 0}
+            assert client.get(url).json()["data"]["game"]["state"] == {"count": 0}

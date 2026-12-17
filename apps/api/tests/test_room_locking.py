@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+from bootstrap.games import GAMES
 from bootstrap.auth import active_user
 from bootstrap.presence import recover
 from bootstrap.rooms import get_room_service
@@ -114,19 +115,19 @@ def test_deleted_identity_cannot_be_stored_after_authentication(engine):
         users = get_user_service(session)
         host, guest = users.create_guest(), users.create_guest()
         rooms = get_room_service(session)
-        room = Room("별관", host.id)
+        room = Room("별관", host.id, game=GAMES.resolve())
         rooms.create(room)
         users.delete(guest.id)
         with pytest.raises(RoomVersionConflictError):
             rooms.join(room.id, guest.id)
         with pytest.raises(RoomVersionConflictError):
-            rooms.create(Room("새 객실", guest.id))
+            rooms.create(Room("새 객실", guest.id, game=GAMES.resolve()))
 
 
 def test_recovery_pages_and_releases_each_transaction(client, engine, monkeypatch):
     ids = [create(client) for _ in range(5)]
     presence = RoomPresence()
-    monkeypatch.setattr("domains.rooms.application.coordinator.RECOVERY_PAGE", 2)
+    monkeypatch.setattr("domains.rooms.application.recovery_service.RECOVERY_PAGE", 2)
     with Session(engine) as session:
         coordinator = RoomCoordinator(get_room_service(session), presence)
         coordinator.recover()
@@ -200,3 +201,36 @@ def test_room_is_available_after_repair_and_recovery(client, engine):
 
     recover(client.app_state["presence"])
     assert client.get(f"{ROOMS}/{room_id}").status_code == 200
+
+
+def test_overlapping_quick_join_is_rejected_before_candidate_lookup(client, engine, monkeypatch):
+    first, second = create(client), create(client)
+    client.post("/api/v1/users")
+    presence = client.app_state["presence"]
+    entered, release = Event(), Event()
+    candidates = SQLRoomRepository.candidates
+
+    def pause_first(repository, *args):
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(3)
+        return candidates(repository, *args)
+
+    def join():
+        with Session(engine) as session:
+            return RoomCoordinator(get_room_service(session), presence).quick_join(10000001)
+
+    monkeypatch.setattr(SQLRoomRepository, "candidates", pause_first)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(join)
+        try:
+            assert entered.wait(2)
+            with pytest.raises(RoomVersionConflictError):
+                pool.submit(join).result(timeout=2)
+        finally:
+            release.set()
+        assert pending.result(timeout=2) == first
+    assert join() == first
+    with presence.lock(first):
+        presence.attach((first, 10000001), lambda: None)
+    assert join() == second

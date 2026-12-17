@@ -42,3 +42,18 @@ def test_reset_refuses_unknown_database(tmp_path):
     assert result.returncode != 0
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT count(*) FROM other").fetchone() == (0,)
+
+
+def test_initial_schema_alone_defines_game_session(tmp_path):
+    migrations = RUNNER.parents[2] / "db/migrations"
+    assert sorted(path.name for path in migrations.glob("*.sql")) == ["0001_initial.sql"]
+
+    path = tmp_path / "game.sqlite3"
+    for _ in range(2):
+        subprocess.run([sys.executable, RUNNER, "sqlite", path], check=True)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT name FROM local_migrations").fetchall() == [("0001_initial.sql",)]
+        db.execute("INSERT INTO rooms(id, name, status, write_id, version) VALUES ('r', '별관', 'waiting', 'w', 1)")
+        assert db.execute("SELECT game_type, match_id, game_state FROM rooms").fetchone() == (
+            "word_chain", None, None,
+        )

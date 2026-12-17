@@ -25,10 +25,16 @@ export function roomList(data: unknown): RoomSummary[] {
   return data;
 }
 
+function gameView(value: unknown, status: unknown): boolean {
+  if (status === "waiting") return value === null;
+  return record(value) && text(value.game_type) && text(value.match_id)
+    && record(value.state) && !Array.isArray(value.state);
+}
+
 function detail(value: unknown): value is RoomDetail {
   return record(value) && isRoomId(value.id) && text(value.name)
     && (value.status === "waiting" || value.status === "playing" || value.status === "finished")
-    && typeof value.is_private === "boolean"
+    && typeof value.is_private === "boolean" && gameView(value.game, value.status)
     && Array.isArray(value.members) && value.members.length > 0 && value.members.length <= capacity
     && value.members.every(member => record(member) && text(member.public_id)
       && text(member.display_name) && text(member.tag)
