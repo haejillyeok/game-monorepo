@@ -26,18 +26,53 @@ export function roomList(data: unknown): RoomSummary[] {
   return data;
 }
 
-function gameView(value: unknown, status: unknown): boolean {
+export type WordChainState = {
+  finished: boolean;
+  round: number;
+  turn: number;
+  current: number | null;
+  deadline: number | null;
+  message: string;
+  words: string[];
+  players: { role: string; score: number; rank: number; member: number | null }[];
+};
+
+function integer(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+export function isWordChain(value: unknown, count: number): value is WordChainState {
+  if (!record(value) || typeof value.finished !== "boolean" || !integer(value.round, 1, 8)
+      || !integer(value.turn, 0, 32) || typeof value.message !== "string"
+      || !Array.isArray(value.words) || !value.words.every(text) || value.words.length > value.turn
+      || !Array.isArray(value.players) || value.players.length < count || value.players.length > capacity) return false;
+
+  const members = new Set<number>();
+  for (const player of value.players) {
+    if (!record(player) || !text(player.role) || !Number.isSafeInteger(player.score)
+        || !integer(player.rank, 1, value.players.length)) return false;
+    if (value.finished && player.member === null) continue;
+    if (!integer(player.member, 0, count - 1) || members.has(player.member)) return false;
+    members.add(player.member);
+  }
+  if (members.size !== count) return false;
+  return value.finished ? value.current === null && value.deadline === null
+    : integer(value.current, 0, count - 1) && Number.isFinite(value.deadline);
+}
+
+function gameView(value: unknown, status: unknown, count: number): boolean {
   if (status === "waiting") return value === null;
   return record(value) && text(value.game_type) && text(value.match_id)
     && record(value.state) && !Array.isArray(value.state)
-    && (value.game_type !== "word_chain" || value.state.finished === (status === "finished"));
+    && (value.game_type !== "word_chain" || (isWordChain(value.state, count) && value.state.finished === (status === "finished")));
 }
 
 function detail(value: unknown): value is RoomDetail {
   return record(value) && isRoomId(value.id) && text(value.name)
     && (value.status === "waiting" || value.status === "playing" || value.status === "finished")
-    && typeof value.is_private === "boolean" && gameView(value.game, value.status)
+    && typeof value.is_private === "boolean"
     && Array.isArray(value.members) && value.members.length > 0 && value.members.length <= capacity
+    && gameView(value.game, value.status, value.members.length)
     && value.members.every(member => record(member) && text(member.public_id)
       && text(member.display_name) && text(member.tag)
       && typeof member.is_host === "boolean" && typeof member.ready === "boolean");

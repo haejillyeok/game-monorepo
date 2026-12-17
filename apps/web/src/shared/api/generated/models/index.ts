@@ -550,3 +550,34 @@ export interface UserResponse {
      */
     tag: string;
 }
+/**
+ *
+ * @export
+ * @interface WordRequest
+ */
+export interface WordRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof WordRequest
+     */
+    match_id: string;
+    /**
+     *
+     * @type {number}
+     * @memberof WordRequest
+     */
+    turn: number;
+    /**
+     *
+     * @type {string}
+     * @memberof WordRequest
+     */
+    request_id: string;
+    /**
+     *
+     * @type {string}
+     * @memberof WordRequest
+     */
+    word: string;
+}

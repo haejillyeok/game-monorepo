@@ -162,3 +162,35 @@ def test_room_detail_batches_profiles_in_join_order(players, monkeypatch):
     members = host.get(url).json()["data"]["members"]
     assert calls == [(10000002, 10000001)]
     assert members[1]["public_id"] == other_profile["public_id"]
+
+
+def test_word_chain_full_match(players):
+    host, guest = players
+    room_id = host.post(ROOMS, json={"name": "한 판"}).json()["data"]["id"]
+    url = f"{ROOMS}/{room_id}"
+    assert guest.post(f"{url}/join").status_code == 204
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert host.post(f"{url}/start").status_code == 204
+
+    game = host.get(url).json()["data"]["game"]
+    words = "사과 과자 자동차 차표 표범 범인 인사 사자 자전거 거미 미술 술잔 잔디 디저트 트럭 럭비".split()
+    for turn, word in enumerate(words):
+        body = {"match_id": game["match_id"], "turn": turn, "word": word, "request_id": str(turn)}
+        if turn == 0:
+            assert guest.post(f"{url}/words", json=body).status_code == 409
+            assert host.post(f"{url}/words", json={**body, "word": ""}).status_code == 422
+        assert players[turn % 2].post(f"{url}/words", json=body).status_code == 204
+        if turn == 0:
+            assert host.post(f"{url}/words", json=body).status_code == 204
+            assert host.post(f"{url}/words", json={**body, "request_id": "stale"}).status_code == 409
+
+    result = guest.get(url).json()["data"]
+    assert result["status"] == "finished"
+    state = result["game"]["state"]
+    assert state["words"] == words and state["round"] == 8
+    assert state["current"] is None and state["deadline"] is None
+    assert [p["rank"] for p in state["players"]] == [1, 1]
+    assert len({p["role"] for p in state["players"]}) == 2
+    assert all(p["score"] == 80 for p in state["players"])
+    assert host.post(f"{url}/leave").status_code == 204
+    assert guest.get(url).json()["data"]["game"]["state"]["players"][1]["member"] == 0

@@ -1,7 +1,8 @@
 from collections.abc import Callable
 from contextlib import contextmanager
+from time import time
 
-from domains.games.domain import PlayerAction
+from domains.games.domain import PlayerAction, TurnDeadline
 from domains.rooms.application.mapper import RoomRestoreError
 from domains.rooms.application.matchmaking import RoomMatchmakingService
 from domains.rooms.application.presence import ChatMessage, Connection, Membership, RoomListener, RoomPresence, RoomWork
@@ -49,6 +50,18 @@ class RoomCoordinator:
                 self.recovery_service.check_update_locked(room_id)
                 return
 
+            if work.kind == "game":
+                assert work.match_id and work.game_deadline is not None
+                event = TurnDeadline(work.match_id, work.game_deadline, time())
+                try:
+                    if self._apply_locked(room_id, event):
+                        self.presence.notify(room_id)
+                except RoomWriteUncertain as exc:
+                    self.recovery_service.confirm_update_locked(room_id, exc)
+                except RoomRestoreError:
+                    self.presence.quarantine(room_id)
+                return
+
             assert work.user_id is not None
             key = room_id, work.user_id
             if work.kind == "expire":
@@ -83,7 +96,7 @@ class RoomCoordinator:
             return
         try:
             with self._membership_change(key, entering=False):
-                self.rooms.leave(*key)
+                self._left_locked(*key)
         except RoomRestoreError:
             self.presence.quarantine(key[0])
             return
@@ -139,10 +152,15 @@ class RoomCoordinator:
         with self._membership_change((room_id, user_id), entering=True, quick=quick):
             self.rooms.join(room_id, user_id, password)
 
+    def _left_locked(self, room_id: str, user_id: int):
+        room = self.rooms.leave(room_id, user_id)
+        if room is not None:
+            self.presence.schedule_game(room_id, room.session if room.members else None)
+
     def leave(self, room_id: str, user_id: int):
         with self._active_room(room_id, expire=False):
             with self._membership_change((room_id, user_id), entering=False):
-                self.rooms.leave(room_id, user_id)
+                self._left_locked(room_id, user_id)
 
     def _update(self, room_id: str, user_id: int, change: Callable[[], bool | None]):
         with self._active_room(room_id):
@@ -206,12 +224,22 @@ class RoomCoordinator:
         def start_locked():
             if self._unsettled(room_id):
                 raise errors.RoomVersionConflictError()
-            self.rooms.start(room_id, user_id)
+            room = self.rooms.start(room_id, user_id)
+            self.presence.schedule_game(room_id, room.session)
 
         self._update(room_id, user_id, start_locked)
 
+    def _apply_locked(self, room_id: str, action: PlayerAction | TurnDeadline) -> bool:
+        if self.presence.recovery.pending_update(room_id):
+            raise errors.RoomVersionConflictError()
+        room = self.rooms.apply_action(room_id, action)
+        if room is None:
+            return False
+        self.presence.schedule_game(room_id, room.session)
+        return True
+
     def apply_action(self, room_id: str, action: PlayerAction):
-        self._update(room_id, action.user_id, lambda: self.rooms.apply_action(room_id, action))
+        self._update(room_id, action.user_id, lambda: self._apply_locked(room_id, action))
 
     def _try_candidate(self, room_id: str, user_id: int) -> bool:
         with self._active_room(room_id):

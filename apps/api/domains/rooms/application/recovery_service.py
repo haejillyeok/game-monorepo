@@ -39,6 +39,7 @@ class RoomRecoveryService:
 
                 with self.presence.lock(room.id):
                     self.presence.restore_room(room.id, room.members)
+                    self.presence.schedule_game(room.id, room.session)
             if len(records) < RECOVERY_PAGE:
                 return
             after_id = records[-1].id
@@ -52,6 +53,7 @@ class RoomRecoveryService:
             room = self.rooms.find_by_id(room_id)
         if room is not None:
             self.presence.restore_room(room_id, room.members)
+            self.presence.schedule_game(room_id, room.session)
         return room
 
     def confirm_membership_locked(
@@ -87,6 +89,8 @@ class RoomRecoveryService:
             )
         else:
             self.presence.forget(key)
+        if room is not None:
+            self.presence.schedule_game(room.id, room.session)
         if member == pending.entering:
             self.presence.notify(key[0])
             return True
@@ -114,6 +118,8 @@ class RoomRecoveryService:
             read_started = self.presence.clock()
             current = self.rooms.repository.find_by_id(room_id)
         if current is None or current.version > pending.version:
+            room = restore_room(current, self.rooms.games) if current else None
+            self.presence.schedule_game(room_id, room.session if room else None)
             self.state.clear_update(room_id)
             self.presence.notify(room_id)
         elif read_started >= pending.deadline:

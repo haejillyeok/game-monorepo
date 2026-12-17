@@ -8,8 +8,8 @@
 | --- | --- | --- | --- |
 | 0001 | [플레이 모드와 참가자 구성](0001-play-modes.md) | 룰북 1장 | [0021 사람끼리 대결](0021-human-play.md) |
 | 0002 | [객실 입장과 게임 시작](0002-room-lifecycle.md) | Mobile 0.1 로비와 객실, 룰북 6장 | [0012 접속 기한](0012-room-presence.md), [0016 입장 재요청](0016-room-entry-retries.md), [0018 대기 객실 채팅](0018-waiting-chat.md), [0021 사람끼리 대결](0021-human-play.md) |
-| 0003 | [턴 진행과 단어 판정](0003-word-validation.md) | 룰북 2장, 3장 | |
-| 0004 | [단어 점수와 감점 누적](0004-word-scoring.md) | 룰북 3장, 6장 | |
+| 0003 | [턴 진행과 단어 판정](0003-word-validation.md) | 룰북 2장, 3장 | [0022 턴과 판정](0022-human-turns.md) |
+| 0004 | [단어 점수와 감점 누적](0004-word-scoring.md) | 룰북 3장, 6장 | [0022 턴과 판정](0022-human-turns.md) |
 | 0005 | [AI 추리 투표와 점수](0005-ai-voting.md) | 룰북 4장, 5장 | [0021 사람끼리 대결](0021-human-play.md) |
 | 0006 | [최종 순위와 동점 처리](0006-ranking.md) | 룰북 1장, 5장 | [0021 사람끼리 대결](0021-human-play.md) |
 | 0007 | [게임 중 이탈과 조기 종료](0007-player-departure.md) | 룰북 5장, 6장 | [0012 이탈 확정](0012-room-presence.md), [0021 사람끼리 대결](0021-human-play.md) |
@@ -23,7 +23,8 @@
 | 0018 | [대기 객실 채팅](0018-waiting-chat.md) | [0002 객실 입장](0002-room-lifecycle.md) | [0019 입력과 비속어](0019-chat-input.md) |
 | 0019 | [객실 채팅 입력과 비속어 표시](0019-chat-input.md) | [0018 대기 객실 채팅](0018-waiting-chat.md), 피그마 모바일 객실 | [0020 전송 제한](0020-chat-rate.md) |
 | 0020 | [객실 참가자별 채팅 전송 제한](0020-chat-rate.md) | [0019 채팅 입력](0019-chat-input.md) | |
-| 0021 | [사람끼리 하는 끝말잇기 우선 지원](0021-human-play.md) | 플레이 모드 확장 | |
+| 0021 | [사람끼리 하는 끝말잇기 우선 지원](0021-human-play.md) | 플레이 모드 확장 | [0022 턴과 판정](0022-human-turns.md) |
+| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | |
 
 ## 통합 이력
 

@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from domains.games.domain import GameStateValidationError, PlayerAction
+from domains.games.domain import GameStateValidationError, PlayerAction, TurnDeadline
 from domains.games.registry import GameRegistry
 from domains.rooms.application.mapper import RoomRestoreError, restore_room, room_record
 from domains.rooms.application.repository import RoomRepository
@@ -41,21 +41,24 @@ class RoomService:
         with self._edit(room_id) as room:
             room.join(user_id, password)
 
-    def leave(self, room_id: str, user_id: int) -> None:
+    def leave(self, room_id: str, user_id: int) -> Room:
         with self._edit(room_id) as room:
             room.leave(user_id)
+        return room
 
     def set_ready(self, room_id: str, user_id: int, ready: bool) -> None:
         with self._edit(room_id) as room:
             room.set_ready(user_id, ready)
 
-    def start(self, room_id: str, user_id: int) -> None:
+    def start(self, room_id: str, user_id: int) -> Room:
         with self._edit(room_id) as room:
             room.start(user_id)
+        return room
 
-    def apply_action(self, room_id: str, action: PlayerAction) -> bool:
+    def apply_action(self, room_id: str, action: PlayerAction | TurnDeadline) -> Room | None:
         with self._edit(room_id) as room:
-            return room.apply_action(action)
+            changed = room.apply_action(action)
+        return room if changed else None
 
     def configure(
         self, room_id: str, user_id: int, name: str | None = None,

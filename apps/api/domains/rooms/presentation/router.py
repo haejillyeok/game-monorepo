@@ -1,5 +1,7 @@
+from time import time
+
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bootstrap.auth import CurrentUser
 from bootstrap.presence import CoordinatorDependency
@@ -7,6 +9,7 @@ from bootstrap.responses import SuccessResponse, error_responses
 from bootstrap.rooms import RoomQueryDependency
 from domains.rooms.application.query import RoomDetail
 from domains.rooms.application.repository import RoomSummary
+from domains.word_chain.rules import SubmitWord
 
 router = APIRouter(prefix="/rooms", tags=["rooms"], responses=error_responses(401, 409, 422, 500))
 
@@ -42,6 +45,21 @@ class ConfigureRoomRequest(RoomRequest):
         if not self.model_fields_set:
             raise ValueError("변경할 설정이 필요합니다.")
         return self
+
+
+class WordRequest(RoomRequest):
+    match_id: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
+    turn: int = Field(ge=0, lt=32)
+    request_id: str = Field(min_length=1, max_length=48, pattern=r"^[a-zA-Z0-9_-]+$")
+    word: str = Field(min_length=1, max_length=32, pattern="^[가-힣]+$")
+
+
+@router.post("/{room_id}/words", status_code=204, responses=error_responses(404))
+def submit_word(
+    room_id: str, body: WordRequest, user: CurrentUser, rooms: CoordinatorDependency,
+) -> None:
+    action = SubmitWord(body.match_id, user.id, time(), body.request_id, body.turn, body.word)
+    rooms.apply_action(room_id, action)
 
 
 class ReadyRequest(RoomRequest):

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { capacity } from "../../../entities/room";
+import { WordChain } from "../../../features/word-chain";
+import { capacity, isWordChain } from "../../../entities/room";
 import { useRoomSession } from "../../../features/room-session";
 import { useRoomInvite } from "../../../features/room-invite";
 import { RoomChat } from "../../../features/room-chat";
@@ -31,7 +32,7 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
         </header>
         {state === "connecting" && <p role="status">객실 연결 중</p>}
         {state === "online" && room && <>
-          <ul className="grid grid-cols-4 gap-[1cqw]">
+          {waiting && <ul className="grid grid-cols-4 gap-[1cqw]">
             {room.members.map(player => (
               <li key={player.public_id} title={player.public_id}
                 className="flex min-h-[19cqw] flex-col justify-between bg-[url('/ui/input.png')] bg-size-[100%_100%] pt-2 text-wood">
@@ -51,17 +52,16 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
                 </button>
               </li>
             ))}
-          </ul>
+          </ul>}
           {waiting ? (
             <RoomChat key={id} sendChat={sendChat} messages={messages} me={me?.public_id} disabled={leaving || !me}
               draft={mine ? draft.text : ""}
               edit={text => me && setDraft({ roomId: id, owner: me.public_id, text })}
               clear={() => setDraft(current => current === draft ? undefined : current)} />
           ) :
-            <div className="flex min-h-40 flex-1 flex-col justify-center bg-black/75 p-3" role="status">
-              <h2 className="text-3xl text-gold">{room.status === "playing" ? "놀이 중" : "놀이 종료"}</h2>
-              {room.status === "finished" && <p>다른 손님이 모두 나가 놀이가 끝났어요.</p>}
-            </div>}
+            room.game?.game_type === "word_chain" && isWordChain(room.game.state, room.members.length) &&
+              <WordChain key={room.game.match_id} room={room} matchId={room.game.match_id}
+                game={room.game.state} me={me?.public_id} disabled={leaving} />}
           {waiting && me && <RoomControls room={room} member={me} disabled={leaving} refresh={refresh} />}
           {unavailable && <p role="alert">내 참가 정보를 확인할 수 없어요.</p>}
         </>}
