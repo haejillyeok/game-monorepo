@@ -3,7 +3,7 @@ import { getGuest } from "../../entities/guest";
 import { useRoomConnection } from "../../entities/room";
 
 export function useRoomSession(id: string, onLeave: () => void, onExpired: () => void) {
-  const { room, state, error, leaving, leave, reconnect } = useRoomConnection(id);
+  const { room, messages, sendChat, state, error, leaving, leave, reconnect } = useRoomConnection(id);
   const [publicId, setPublicId] = useState<string>();
   const [failed, setFailed] = useState(false);
 
@@ -30,5 +30,5 @@ export function useRoomSession(id: string, onLeave: () => void, onExpired: () =>
   const me = room?.members.find(player => player.public_id === publicId);
   const unavailable = failed || (publicId && !me);
 
-  return { room, state, error, leaving, leave, refresh: reconnect, me, unavailable };
+  return { room, messages, sendChat, state, error, leaving, leave, refresh: reconnect, me, unavailable };
 }

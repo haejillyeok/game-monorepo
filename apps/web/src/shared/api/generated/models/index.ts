@@ -3,6 +3,95 @@
 /**
  *
  * @export
+ * @interface ChatMessage
+ */
+export interface ChatMessage {
+    /**
+     *
+     * @type {string}
+     * @memberof ChatMessage
+     */
+    public_id: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ChatMessage
+     */
+    text: string;
+}
+/**
+ *
+ * @export
+ * @interface ChatResult
+ */
+export interface ChatResult {
+    /**
+     *
+     * @type {string}
+     * @memberof ChatResult
+     */
+    type: ChatResultTypeEnum;
+    /**
+     *
+     * @type {number}
+     * @memberof ChatResult
+     */
+    request_id: number | null;
+    /**
+     *
+     * @type {string}
+     * @memberof ChatResult
+     */
+    code: string;
+}
+
+
+/**
+ * @export
+ */
+export const ChatResultTypeEnum = {
+    ChatResult: 'chat.result'
+} as const;
+export type ChatResultTypeEnum = typeof ChatResultTypeEnum[keyof typeof ChatResultTypeEnum];
+
+/**
+ *
+ * @export
+ * @interface ChatSend
+ */
+export interface ChatSend {
+    /**
+     *
+     * @type {string}
+     * @memberof ChatSend
+     */
+    type: ChatSendTypeEnum;
+    /**
+     *
+     * @type {number}
+     * @memberof ChatSend
+     */
+    request_id: number;
+    /**
+     *
+     * @type {string}
+     * @memberof ChatSend
+     */
+    text: string;
+}
+
+
+/**
+ * @export
+ */
+export const ChatSendTypeEnum = {
+    ChatSend: 'chat.send'
+} as const;
+export type ChatSendTypeEnum = typeof ChatSendTypeEnum[keyof typeof ChatSendTypeEnum];
+
+/**
+ *
+ * @export
  * @interface Code
  */
 export interface Code {
@@ -185,6 +274,35 @@ export interface ReadyRequest {
      */
     ready: boolean;
 }
+/**
+ *
+ * @export
+ * @interface RoomChat
+ */
+export interface RoomChat {
+    /**
+     *
+     * @type {string}
+     * @memberof RoomChat
+     */
+    type: RoomChatTypeEnum;
+    /**
+     *
+     * @type {ChatMessage}
+     * @memberof RoomChat
+     */
+    data: ChatMessage;
+}
+
+
+/**
+ * @export
+ */
+export const RoomChatTypeEnum = {
+    RoomChat: 'room.chat'
+} as const;
+export type RoomChatTypeEnum = typeof RoomChatTypeEnum[keyof typeof RoomChatTypeEnum];
+
 /**
  *
  * @export

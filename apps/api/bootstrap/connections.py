@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from bootstrap.rooms import get_room_service
 from bootstrap.users import get_user_service
 from domains.rooms.application.coordinator import RoomCoordinator
-from domains.rooms.application.presence import Connection, Listener, Membership, RoomPresence
+from domains.rooms.application.presence import Connection, Listener, Membership, RoomListener, RoomPresence
 from domains.rooms.application.query import RoomQueryService, RoomDetail
 from storage.database import get_engine
 
@@ -17,6 +17,12 @@ def snapshot(presence: RoomPresence, key: Membership, token: Listener) -> RoomDe
     with Session(get_engine()) as session:
         query = RoomQueryService(get_room_service(session), get_user_service(session), presence)
         return query.snapshot(key, token)
+
+
+def send_chat(presence: RoomPresence, key: Membership, token: RoomListener, public_id: str, text: str) -> str:
+    with Session(get_engine()) as session:
+        coordinator = RoomCoordinator(get_room_service(session), presence)
+        return coordinator.send_chat(key, token, public_id, text)
 
 
 def prepare_connection(presence: RoomPresence, key: Membership) -> Connection | None:
@@ -30,8 +36,7 @@ async def room_connection(socket: WebSocket, key: Membership):
     loop = asyncio.get_running_loop()
     changed = asyncio.Event()
 
-    def token():
-        loop.call_soon_threadsafe(changed.set)
+    token = RoomListener(lambda: loop.call_soon_threadsafe(changed.set))
 
     expected = await asyncio.to_thread(prepare_connection, presence, key)
     if expected is None:

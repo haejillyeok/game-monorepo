@@ -1,14 +1,18 @@
+import { useState } from "react";
 import { capacity } from "../../../entities/room";
 import { useRoomSession } from "../../../features/room-session";
 import { useRoomInvite } from "../../../features/room-invite";
+import { RoomChat } from "../../../features/room-chat";
 import { RoomControls } from "../../../features/room-controls";
 import { GameScreen, Toast } from "../../../shared/ui";
 
 type Props = { id: string; onLeave: () => void; onExpired: () => void };
 
 export function RoomPage({ id, onLeave, onExpired }: Props) {
-  const { room, state, error, leaving, leave, refresh, me, unavailable } = useRoomSession(id, onLeave, onExpired);
+  const { room, messages, sendChat, state, error, leaving, leave, refresh, me, unavailable } = useRoomSession(id, onLeave, onExpired);
   const { notice, setNotice, invite } = useRoomInvite(id);
+  const [draft, setDraft] = useState<{ roomId: string; owner: string; text: string }>();
+  const mine = draft?.roomId === id && draft.owner === me?.public_id;
   const waiting = room?.status === "waiting";
 
   return (
@@ -48,15 +52,16 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
               </li>
             ))}
           </ul>
-          <div className="flex min-h-40 flex-1 flex-col bg-black/75 p-3">
-            {waiting ? <>
-              <h2 className="text-paper">객실 채팅</h2>
-              <input disabled aria-label="객실 채팅" placeholder="채팅은 준비 중이에요" className="mt-auto w-full border border-paper/40 p-2 placeholder:text-paper/75" />
-            </> : <div className="my-auto" role="status">
+          {waiting ? (
+            <RoomChat key={id} sendChat={sendChat} messages={messages} me={me?.public_id} disabled={leaving || !me}
+              draft={mine ? draft.text : ""}
+              edit={text => me && setDraft({ roomId: id, owner: me.public_id, text })}
+              clear={() => setDraft(current => current === draft ? undefined : current)} />
+          ) :
+            <div className="flex min-h-40 flex-1 flex-col justify-center bg-black/75 p-3" role="status">
               <h2 className="text-3xl text-gold">{room.status === "playing" ? "놀이 중" : "놀이 종료"}</h2>
               {room.status === "finished" && <p>다른 손님이 모두 나가 놀이가 끝났어요.</p>}
             </div>}
-          </div>
           {waiting && me && <RoomControls room={room} member={me} disabled={leaving} refresh={refresh} />}
           {unavailable && <p role="alert">내 참가 정보를 확인할 수 없어요.</p>}
         </>}

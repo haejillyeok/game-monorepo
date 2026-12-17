@@ -497,3 +497,88 @@ def test_guest_view_failure_only_closes_guest_socket(client, monkeypatch):
             assert closed.value.code == 1011
             assert host.receive_json()["data"]["game"]["state"] == {"count": 0}
             assert client.get(url).json()["data"]["game"]["state"] == {"count": 0}
+
+
+def send_chat(socket, text, request_id=1):
+    socket.send_json({"type": "chat.send", "request_id": request_id, "text": text})
+    events = [socket.receive_json(), socket.receive_json()]
+    events.sort(key=lambda event: event["type"])
+    assert events[0] == {"type": "chat.result", "request_id": request_id, "code": "OK"}
+    assert events[1]["type"] == "room.chat"
+    return events[1]
+
+
+def test_waiting_chat(client):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host_cookie = client.cookies["guest_session"]
+    with connect(client, room_id) as host:
+        initial_snapshot(host)
+        client.post("/api/v1/users")
+        assert client.post(f"{url}/join").status_code == 204
+        sender = host.receive_json()["data"]["members"][-1]["public_id"]
+        with connect(client, room_id) as guest, connect(client, room_id) as tab:
+            initial_snapshot(guest)
+            initial_snapshot(tab)
+            for invalid in ({"text": " "}, {"text": "가" * 301}, {"text": "a", "public_id": "b"}):
+                guest.send_json({"type": "chat.send", "request_id": 7, **invalid})
+                assert guest.receive_json() == {
+                    "type": "chat.result", "request_id": 7, "code": "INVALID_REQUEST",
+                }
+            for index, text in enumerate(("안녕", "가" * 300, "아 시발 진짜"), 1):
+                event = send_chat(guest, f" {text} ", index)
+                assert host.receive_json() == tab.receive_json() == event
+                assert event["data"] == {"public_id": sender, "text": text.replace("시발", "***")}
+
+            assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+            assert host.receive_json()["type"] == "room.snapshot"
+            client.cookies.clear()
+            client.cookies.set("guest_session", host_cookie)
+            assert client.post(f"{url}/start").status_code == 204
+            assert host.receive_json()["data"]["status"] == "playing"
+            host.send_json({"type": "chat.send", "request_id": 5, "text": "게임"})
+            assert host.receive_json()["code"] == "ROOM_NOT_WAITING"
+
+
+def test_chat_isolated_and_not_replayed(client):
+    first = create(client)
+    with connect(client, first) as host:
+        initial_snapshot(host)
+        client.post("/api/v1/users")
+        second = create(client)
+        with connect(client, second) as other:
+            initial_snapshot(other)
+            assert send_chat(other, "다른 방")["data"]["text"] == "다른 방"
+        with connect(client, second) as new:
+            initial_snapshot(new)
+            assert send_chat(new, "새 연결")["data"]["text"] == "새 연결"
+        assert client.post(f"{ROOMS}/{first}/join").status_code == 204
+        assert host.receive_json()["type"] == "room.snapshot"
+
+
+def test_chat_rate_limit_shared_across_tabs(client):
+    room_id = create(client)
+    presence = client.app_state["presence"]
+    now = presence.clock()
+    presence.clock = lambda: now
+    with connect(client, room_id) as first, connect(client, room_id) as second:
+        initial_snapshot(first)
+        initial_snapshot(second)
+        for index in range(1, 6):
+            assert send_chat(first, "안녕", index) == second.receive_json()
+        second.send_json({"type": "chat.send", "request_id": 6, "text": "안녕"})
+        assert second.receive_json()["code"] == "RATE_LIMITED"
+        now += 3
+        assert send_chat(second, "다시", 7) == first.receive_json()
+
+
+def test_chat_does_not_replace_pong(client, monkeypatch):
+    monkeypatch.setattr("domains.rooms.presentation.socket.PING_SECONDS", 0.1)
+    monkeypatch.setattr("domains.rooms.presentation.socket.PONG_TIMEOUT", 0.3)
+    with connect(client, create(client)) as socket:
+        initial_snapshot(socket)
+        assert socket.receive_text() == "ping"
+        send_chat(socket, "안녕")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_text()
+        assert closed.value.code == 1001
