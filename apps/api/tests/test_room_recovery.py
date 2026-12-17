@@ -98,7 +98,9 @@ def test_reconnect_before_sweep_notifies_host_of_unconfirmed_join(client, engine
     key = room_id, 10000001
     with Session(engine) as session:
         coordinator = RoomCoordinator(get_room_service(session), presence)
-        assert coordinator.attach(key, lambda: None)
+        expected = coordinator.prepare_connection(key)
+        assert expected is not None
+        assert presence.confirm_connection(key, expected, lambda: None)
 
     sweep(presence, room_id)
     sweep(presence, room_id)
@@ -130,7 +132,7 @@ def test_restart_deadline_is_shared_even_before_recovery(client, engine):
     now = CONNECT_SECONDS + 5
     with Session(engine) as session:
         coordinator = RoomCoordinator(get_room_service(session), presence)
-        assert not coordinator.attach((room_id, 10000000), lambda: None)
+        assert coordinator.prepare_connection((room_id, 10000000)) is None
         coordinator.recover()
         assert presence.expired((room_id, 10000000))
         fresh = coordinator.create("신규", 10000000, None)

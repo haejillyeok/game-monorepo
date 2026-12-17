@@ -187,6 +187,14 @@ class RoomPresence:
                 del self._rooms[key[0]]
         self.wake(key[0])
 
+    def confirm_connection(self, key: Membership, expected: Connection, token: Listener) -> bool:
+        with self.lock(key[0]):
+            # 승인 전에 나갔다가 다시 입장하면 같은 사용자도 다른 연결 기록을 갖는다.
+            if self.get(key) is not expected or self.expired(key):
+                return False
+            self.attach(key, token)
+            return True
+
     def attach(self, key: Membership, token: Listener):
         members = self._rooms.setdefault(key[0], {})
         current = members.setdefault(key[1], Connection())

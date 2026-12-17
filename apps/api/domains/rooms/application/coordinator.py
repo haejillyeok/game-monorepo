@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from domains.games.domain import PlayerAction
 from domains.rooms.application.mapper import RoomRestoreError
 from domains.rooms.application.matchmaking import RoomMatchmakingService
-from domains.rooms.application.presence import Listener, Membership, RoomPresence, RoomWork
+from domains.rooms.application.presence import Connection, Membership, RoomPresence, RoomWork
 from domains.rooms.application.recovery_service import RoomRecoveryService
 from domains.rooms.application.repository import RoomWriteUncertain
 from domains.rooms.application.service import RoomService
@@ -27,19 +27,18 @@ class RoomCoordinator:
     def recover(self):
         self.recovery_service.recover()
 
-    def attach(self, key: Membership, token: Listener) -> bool:
+    def prepare_connection(self, key: Membership) -> Connection | None:
         with self._lock(key[0]):
             if self.presence.is_quarantined(key[0]):
-                return False
+                return None
             try:
                 room = self.recovery_service.load_locked(key[0], require_room=True)
             except RoomRestoreError:
                 self.presence.quarantine(key[0])
-                return False
+                return None
             if room is None or key[1] not in room.members or self.presence.expired(key):
-                return False
-            self.presence.attach(key, token)
-            return True
+                return None
+            return self.presence.get(key)
 
     def process_work(self, room_id: str, work: RoomWork):
         with self._lock(room_id):
