@@ -13,6 +13,9 @@ class RoomRecord:
     ready_guests: str
     password_hash: str | None
     version: int
+    game_type: str
+    match_id: str | None = None
+    game_state: str | None = None
 
     @property
     def is_closed(self) -> bool:
@@ -57,12 +60,12 @@ class RoomRepository(Protocol):
 
     def search(
         self, user_id: int, term: str, limit: int, offset: int, excluded: set[str],
-        include_playing: bool = False,
+        game_type: str, capacity: int, include_playing: bool = False,
     ) -> list[RoomSummary]: ...
 
     def candidates(
         self, user_id: int, limit: int, after: Candidate | None,
-        excluded: set[str], expiring: set[str],
+        excluded: set[str], expiring: set[str], game_type: str, capacity: int,
     ) -> list[Candidate]: ...
 
     def insert(self, record: RoomRecord) -> bool: ...

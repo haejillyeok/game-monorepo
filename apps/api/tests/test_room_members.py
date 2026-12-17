@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from bootstrap.games import GAMES
 from bootstrap.rooms import get_room_service
 from bootstrap.users import get_user_service
 from domains.rooms.application.repository import RoomWriteUncertain
@@ -16,7 +17,7 @@ def test_member_failure_rolls_back_entire_write(engine):
         users = get_user_service(session)
         rooms = get_room_service(session)
         host, guest = [users.create_guest().id for _ in range(2)]
-        room = Room("별관", host)
+        room = Room("별관", host, game=GAMES.resolve())
         rooms.create(room)
         rooms.join(room.id, guest)
         before = rooms.repository.find_by_id(room.id)
@@ -35,7 +36,7 @@ def test_rejoining_moves_member_to_end_and_clears_readiness(engine):
         users = get_user_service(session)
         rooms = get_room_service(session)
         host, first, second = [users.create_guest().id for _ in range(3)]
-        room = Room("별관", host)
+        room = Room("별관", host, game=GAMES.resolve())
         rooms.create(room)
         rooms.join(room.id, first)
         rooms.join(room.id, second)
@@ -57,7 +58,7 @@ def test_caught_batch_error_preserves_outer_transaction(engine):
         users = get_user_service(session)
         rooms = get_room_service(session)
         host, guest = [users.create_guest().id for _ in range(2)]
-        room = Room("별관", host)
+        room = Room("별관", host, game=GAMES.resolve())
         rooms.create(room)
         rooms.join(room.id, guest)
 

@@ -38,7 +38,7 @@ class RoomCoordinator:
                 try:
                     if record.id in missing:
                         raise RoomRestoreError()
-                    room = restore_room(record)
+                    room = restore_room(record, self.rooms.games)
                 except RoomRestoreError:
                     with self._lock(record.id):
                         self.presence.quarantine(record.id)
@@ -155,7 +155,7 @@ class RoomCoordinator:
                 raise errors.RoomNotFoundError() from exc
 
     def create(self, name: str, host_id: int, password: str | None) -> Room:
-        room = Room(name, host_id, password)
+        room = self.rooms.new_room(name, host_id, password)
         with self._lock(room.id):
             with self._membership_change((room.id, host_id), entering=True):
                 self.rooms.create(room)
@@ -229,12 +229,14 @@ class RoomCoordinator:
 
     def quick_join(self, user_id: int) -> str:
         self.rooms.require_no_transaction()
+        game = self.rooms.games.resolve()
         after = None
         expiring = {room_id for room_id, _ in self.presence.due()}
         while True:
             with self.rooms.transaction():
                 candidates = self.rooms.repository.candidates(
                     user_id, CANDIDATE_PAGE, after, self.presence.quarantined.copy(), expiring,
+                    game.game_type, game.policy.max_players,
                 )
             for candidate in candidates:
                 room_id = candidate.id

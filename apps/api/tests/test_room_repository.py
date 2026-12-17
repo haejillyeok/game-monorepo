@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from bootstrap.games import GAMES
 from bootstrap.rooms import get_room_service
 from bootstrap.users import get_user_service
 from domains.rooms.application.mapper import RoomRestoreError, room_record
@@ -26,7 +27,7 @@ def room_users(engine):
 def test_room_repository_leaves_commit_to_caller(engine, room_users):
     with Session(engine) as session:
         repository = SQLRoomRepository(session)
-        record = room_record(Room("별관", 10000000), version=1)
+        record = room_record(Room("별관", 10000000, game=GAMES.resolve()), version=1)
         assert repository.insert(record)
         assert not repository.insert(record)
         assert repository.find_by_id(record.id) == record
@@ -37,7 +38,7 @@ def test_room_repository_leaves_commit_to_caller(engine, room_users):
 
 
 def test_private_room_round_trip(engine, room_users):
-    room = Room("별관", 10000000, "비밀번호")
+    room = Room("별관", 10000000, "비밀번호", game=GAMES.resolve())
     room.join(10000001, "비밀번호")
     room.set_ready(10000001, True)
     with Session(engine) as session:
@@ -72,7 +73,7 @@ def test_private_room_round_trip(engine, room_users):
 
 
 def test_stale_save_and_duplicate_create_cannot_overwrite(engine, room_users, monkeypatch):
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     with Session(engine) as first, Session(engine) as second:
         service = get_room_service(first)
         other = get_room_service(second)
@@ -96,7 +97,7 @@ def test_stale_save_and_duplicate_create_cannot_overwrite(engine, room_users, mo
 
 
 def test_last_departure_soft_deletes_room(engine, room_users):
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     with Session(engine) as session:
         service = get_room_service(session)
         service.create(room)
@@ -113,7 +114,7 @@ def test_last_departure_soft_deletes_room(engine, room_users):
 def test_invalid_stored_members_are_internal_error(engine, room_users):
     with Session(engine) as session:
         service = get_room_service(session)
-        room = Room("별관", 10000000)
+        room = Room("별관", 10000000, game=GAMES.resolve())
         service.create(room)
         session.execute(text("DELETE FROM room_members"))
         assert SQLRoomRepository(session).find_by_id(room.id).members == "[]"
@@ -128,7 +129,7 @@ def test_outer_transaction_owns_service_writes(engine):
         with pytest.raises(RuntimeError, match="cancel"):
             with session.begin():
                 user = users.create_guest()
-                room = Room("별관", user.id)
+                room = Room("별관", user.id, game=GAMES.resolve())
                 rooms.create(room)
                 raise RuntimeError("cancel")
 
@@ -138,7 +139,7 @@ def test_outer_transaction_owns_service_writes(engine):
 
 
 def test_repeated_ready_does_not_write(engine, room_users):
-    room = Room("별관", 10000000)
+    room = Room("별관", 10000000, game=GAMES.resolve())
     room.join(10000001)
     room.set_ready(10000001, True)
     with Session(engine) as session:
@@ -152,7 +153,7 @@ def test_nested_services_after_read_leave_commit_to_outer_scope(engine, room_use
     with Session(engine) as session:
         rooms = get_room_service(session)
         users = get_user_service(session)
-        room = Room("별관", 10000000)
+        room = Room("별관", 10000000, game=GAMES.resolve())
         rooms.create(room)
         assert rooms.find_by_id(room.id).name == "별관"
 

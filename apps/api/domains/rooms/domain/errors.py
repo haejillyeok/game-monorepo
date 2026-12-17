@@ -68,7 +68,12 @@ class RoomNotWaitingError(DomainError):
 class RoomNotReadyError(DomainError):
     code = RoomErrorCode.ROOM_NOT_READY
     kind = ErrorKind.CONFLICT
-    detail = "손님이 한 명 이상 있어야 하며 모든 손님이 준비를 마쳐야 합니다."
+    detail = "게임 시작 조건을 확인해 주세요."
+
+    def __init__(self, requirement: str | None = None):
+        if requirement:
+            self.detail = requirement
+        super().__init__()
 
 
 class RoomNotFoundError(DomainError):

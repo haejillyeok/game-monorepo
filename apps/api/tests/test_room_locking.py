@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+from bootstrap.games import GAMES
 from bootstrap.auth import active_user
 from bootstrap.presence import recover
 from bootstrap.rooms import get_room_service
@@ -114,13 +115,13 @@ def test_deleted_identity_cannot_be_stored_after_authentication(engine):
         users = get_user_service(session)
         host, guest = users.create_guest(), users.create_guest()
         rooms = get_room_service(session)
-        room = Room("별관", host.id)
+        room = Room("별관", host.id, game=GAMES.resolve())
         rooms.create(room)
         users.delete(guest.id)
         with pytest.raises(RoomVersionConflictError):
             rooms.join(room.id, guest.id)
         with pytest.raises(RoomVersionConflictError):
-            rooms.create(Room("새 객실", guest.id))
+            rooms.create(Room("새 객실", guest.id, game=GAMES.resolve()))
 
 
 def test_recovery_pages_and_releases_each_transaction(client, engine, monkeypatch):

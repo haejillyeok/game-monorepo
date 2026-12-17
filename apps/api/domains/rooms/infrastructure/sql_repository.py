@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from domains.rooms.application.repository import Candidate, RoomRecord, RoomSummary, RoomWriteUncertain
-from domains.rooms.domain.room import MAX_PLAYERS, RoomStatus
+from domains.rooms.domain.room import RoomStatus
 from storage.batch import BatchUncertain, execute_batch
 
 
@@ -17,7 +17,8 @@ READY = """(SELECT json_group_array(user_id) FROM (
     SELECT user_id FROM room_members WHERE room_id = rooms.id AND is_ready = 1 ORDER BY user_id
 ))"""
 ROOM = f"""
-    SELECT id, name, status, {MEMBERS} AS members, {READY} AS ready_guests, password_hash, version
+    SELECT id, name, status, {MEMBERS} AS members, {READY} AS ready_guests, password_hash, version,
+           game_type, match_id, game_state
     FROM rooms WHERE deleted_at IS NULL
 """
 MISSING_PROFILE = """
@@ -31,6 +32,7 @@ MEMBER_COUNT = "(SELECT count(*) FROM room_members WHERE room_id = rooms.id)"
 AVAILABLE = f"""
     FROM rooms
     WHERE deleted_at IS NULL
+      AND game_type = :game_type
       AND NOT {MISSING_PROFILE}
       AND id NOT IN (SELECT value FROM json_each(:excluded))
       AND {MEMBER_COUNT} BETWEEN 1 AND :capacity
@@ -69,6 +71,7 @@ class SQLRoomRepository:
                 version = version + 1
             WHERE id = :id AND version = :version AND deleted_at IS NULL
               AND name IS :name AND status IS :status
+              AND game_type IS :game_type AND match_id IS :match_id AND game_state IS :game_state
               AND {MEMBERS} IS :members AND {READY} IS :ready_guests
               AND password_hash IS :password_hash
               AND (:require_missing = 0 OR {MISSING_PROFILE})
@@ -79,7 +82,7 @@ class SQLRoomRepository:
 
     def search(
         self, user_id: int, term: str, limit: int, offset: int, excluded: set[str],
-        include_playing: bool = False,
+        game_type: str, capacity: int, include_playing: bool = False,
     ) -> list[RoomSummary]:
         stmt = text(f"""
             SELECT id, name, password_hash IS NOT NULL, {MEMBER_COUNT}, {JOINED}, status
@@ -89,7 +92,8 @@ class SQLRoomRepository:
             {PAGE}
         """)
         rows = self.session.execute(stmt, {
-            "user_id": user_id, "capacity": MAX_PLAYERS, "term": term, "include_playing": int(include_playing),
+            "user_id": user_id, "game_type": game_type, "capacity": capacity,
+            "term": term, "include_playing": int(include_playing),
             "limit": limit, "offset": offset, "excluded": json.dumps(list(excluded)),
         })
         return [
@@ -99,7 +103,7 @@ class SQLRoomRepository:
 
     def candidates(
         self, user_id: int, limit: int, after: Candidate | None,
-        excluded: set[str], expiring: set[str],
+        excluded: set[str], expiring: set[str], game_type: str, capacity: int,
     ) -> list[Candidate]:
         stmt = text(f"""
             SELECT id, created_at, rowid {AVAILABLE}
@@ -111,7 +115,8 @@ class SQLRoomRepository:
             ORDER BY created_at, rowid LIMIT :limit
         """)
         rows = self.session.execute(stmt, {
-            "user_id": user_id, "capacity": MAX_PLAYERS, "limit": limit,
+            "user_id": user_id, "game_type": game_type, "capacity": capacity,
+            "limit": limit,
             "excluded": json.dumps(list(excluded)), "expiring": json.dumps(list(expiring)),
             "created_at": after.created_at if after else "", "row_id": after.row_id if after else 0,
         })
@@ -119,8 +124,10 @@ class SQLRoomRepository:
 
     def insert(self, record: RoomRecord) -> bool:
         stmt = text("""
-            INSERT INTO rooms (id, name, status, write_id, password_hash, version, deleted_at)
+            INSERT INTO rooms (id, name, status, write_id, password_hash, version,
+                               game_type, match_id, game_state, deleted_at)
             SELECT :id, :name, :status, :write_id, :password_hash, :version,
+                   :game_type, :match_id, :game_state,
                    CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
             WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE id = :id)
               AND NOT EXISTS (
@@ -136,9 +143,10 @@ class SQLRoomRepository:
         stmt = text("""
             UPDATE rooms
             SET name = :name, status = :status, write_id = :write_id,
+                match_id = :match_id, game_state = :game_state,
                 password_hash = :password_hash, version = version + 1, updated_at = CURRENT_TIMESTAMP,
                 deleted_at = CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
-            WHERE id = :id AND version = :version AND deleted_at IS NULL
+            WHERE id = :id AND version = :version AND game_type = :game_type AND deleted_at IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM json_each(:members) AS member
                   LEFT JOIN users ON users.id = member.value
