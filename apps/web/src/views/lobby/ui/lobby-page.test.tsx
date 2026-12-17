@@ -87,3 +87,22 @@ test("빠른 입장 응답에 유효한 객실 번호가 없으면 화면을 유
   await screen.findByText(/객실에 연결하지 못했어요/);
   expect(onEnter).not.toHaveBeenCalled();
 });
+
+test("초대받은 객실을 검색하고 비공개 입장 절차를 유지한다", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ ...room, is_private: true }] }));
+  vi.stubGlobal("fetch", request);
+  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "동쪽 별관 입장" }));
+  expect(request.mock.calls[0][0]).toContain("q=room-1");
+  expect(screen.getByLabelText("비밀번호")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("초대된 객실이 사라지면 이름이 검색된 다른 객실은 표시하지 않는다", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [{ ...room, id: "other", name: room.id }] })));
+  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />);
+  await screen.findByText("초대받은 객실을 찾을 수 없어요.");
+  expect(screen.queryByRole("button", { name: "room-1 입장" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "찾기" }));
+  await screen.findByRole("button", { name: "room-1 입장" });
+});

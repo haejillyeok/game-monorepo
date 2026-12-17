@@ -28,7 +28,8 @@ export function roomList(data: unknown): RoomSummary[] {
 function gameView(value: unknown, status: unknown): boolean {
   if (status === "waiting") return value === null;
   return record(value) && text(value.game_type) && text(value.match_id)
-    && record(value.state) && !Array.isArray(value.state);
+    && record(value.state) && !Array.isArray(value.state)
+    && (value.game_type !== "word_chain" || value.state.finished === (status === "finished"));
 }
 
 function detail(value: unknown): value is RoomDetail {

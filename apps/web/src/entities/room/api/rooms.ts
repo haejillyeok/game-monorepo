@@ -60,3 +60,17 @@ export function watchRoom(id: string, update: (room: RoomDetail) => void, discon
     socket.close();
   };
 }
+
+export function setReady(roomId: string, ready: boolean) {
+  return roomsApi.setReadyApiV1RoomsRoomIdReadyPut({ roomId, readyRequest: { ready } });
+}
+
+export function startRoom(roomId: string) {
+  return roomsApi.startRoomApiV1RoomsRoomIdStartPost({ roomId });
+}
+
+export type RoomChanges = { name?: string; password?: string | null };
+
+export function configureRoom(roomId: string, changes: RoomChanges) {
+  return roomsApi.configureRoomApiV1RoomsRoomIdPatch({ roomId, configureRoomRequest: changes });
+}

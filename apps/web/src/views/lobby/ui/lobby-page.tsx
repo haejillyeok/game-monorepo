@@ -4,16 +4,16 @@ import { RoomRow, useRoomList } from "../../../entities/room";
 import { RoomDialog, useRoomAccess } from "../../../features/room-access";
 import { GameScreen, Toast } from "../../../shared/ui";
 
-type Props = { guest: Guest; onEnter: (id: string) => void; onExpired: () => void };
+type Props = { invite?: string; guest: Guest; onEnter: (id: string) => void; onExpired: () => void };
 
 const actions = [
   ["solo", "1:1 대결"], ["settings", "설정"],
   ["quick", "빠른 입장"], ["reserve", "객실 예약"],
 ] as const;
 
-export function LobbyPage({ guest, onEnter, onExpired }: Props) {
-  const [term, setTerm] = useState("");
-  const { rooms, q, loading, failed, more, search, retry, loadMore } = useRoomList(onExpired);
+export function LobbyPage({ invite = "", guest, onEnter, onExpired }: Props) {
+  const [term, setTerm] = useState(invite);
+  const { rooms, q, exact, loading, failed, more, search, retry, loadMore } = useRoomList(onExpired, invite);
   const { busy, select, action, notice, setNotice, dialog, error, submit, dismiss } = useRoomAccess(onEnter, onExpired);
 
   return (
@@ -48,8 +48,8 @@ export function LobbyPage({ guest, onEnter, onExpired }: Props) {
           </ul>
           {loading ? <p role="status">객실을 찾고 있어요.</p> : failed ? (
             <button className="bg-wood p-3" onClick={retry}>목록을 불러오지 못했어요. 다시 시도</button>
-          ) : !rooms.length ? (
-            <p className="bg-wood/80 py-4 font-brush text-2xl">{q ? "검색 결과가 없습니다." : "현재 입장 가능한 객실이 없습니다."}</p>
+          ) : !rooms.length && !more ? (
+            <p className="bg-wood/80 py-4 font-brush text-2xl">{exact ? "초대받은 객실을 찾을 수 없어요." : q ? "검색 결과가 없습니다." : "현재 입장 가능한 객실이 없습니다."}</p>
           ) : more && (
             <button className="bg-wood p-3" onClick={loadMore}>더 보기</button>
           )}

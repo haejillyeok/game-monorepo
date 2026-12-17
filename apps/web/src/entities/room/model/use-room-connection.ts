@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, RoomErrorCode } from "../../../shared/api";
 import { getRoom, leaveRoom, watchRoom } from "../api/rooms";
 import type { RoomDetail } from "./room";
@@ -92,5 +92,6 @@ export function useRoomConnection(id: string) {
     }
   }
 
-  return { room, state, error, leaving, leave, reconnect: () => setAttempt(n => n + 1) };
+  const reconnect = useCallback(() => setAttempt(n => n + 1), []);
+  return { room, state, error, leaving, leave, reconnect };
 }
