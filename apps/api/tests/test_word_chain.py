@@ -15,9 +15,27 @@ def test_time_score(seconds, points):
     assert result.turn == 1
 
 
-def test_retries_timeouts_and_departure():
+def test_delayed_correct_word_keeps_score_and_grants_full_next_turn(monkeypatch):
+    now = 90
+    monkeypatch.setattr("domains.word_chain.rules.time", lambda: now)
+    state = WordChainRules().start((1, 2))
+    action = SubmitWord("m", 1, 95, "first", 0, "사과")
+
+    now = 110
+    following = state.apply(action)
+    assert following.scores == (5, 0)
+    assert following.next_deadline == 120
+    assert following.apply(TurnDeadline("m", 100, now)) is following
+
+    now = 119
+    result = following.apply(SubmitWord("m", 2, now, "second", 1, "과자"))
+    assert result.scores == (5, 1)
+
+
+def test_retries_timeouts_and_departure(monkeypatch):
     game = GameSession.start(WordChainRules(), (1, 2, 3))
     deadline = game.state.next_deadline
+    monkeypatch.setattr("domains.word_chain.rules.time", lambda: deadline - 5)
     action = SubmitWord(game.match_id, 1, deadline - 5, "a", 0, "기쁨")
     game = game.apply(action)
     assert game.state.scores == (0, 0, 0)

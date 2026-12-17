@@ -62,13 +62,12 @@ class WordChainState:
         if isinstance(event, TurnDeadline):
             if event.deadline != deadline or event.now < deadline:
                 return self
-            reason, points, now = "시간 초과", -10, event.now
+            reason, points = "시간 초과", -10
         elif isinstance(event, SubmitWord):
             if (event.user_id != player or event.turn != self.turn or event.received_at >= deadline
                     or event.received_at < deadline - SECONDS or self.attempts >= MAX_ATTEMPTS):
                 raise InvalidAction()
-            now = event.received_at
-            reason, points = judge(event.word, self.words, deadline - now)
+            reason, points = judge(event.word, self.words, deadline - event.received_at)
         else:
             raise ValueError("지원하지 않는 끝말잇기 이벤트입니다.")
 
@@ -76,11 +75,14 @@ class WordChainState:
         scores[self.seat] += points
         message = f"{self.roles[self.seat]} / {reason} {points:+d}점"
         state = replace(self, scores=tuple(scores), message=message, attempts=self.attempts + 1)
-        if isinstance(event, SubmitWord):
-            if points <= 0:
-                return state
-            state = replace(state, words=self.words + (event.word,))
-        return state.advance(now)
+
+        if isinstance(event, TurnDeadline):
+            return state.advance(event.now)
+        if points <= 0:
+            return state
+
+        state = replace(state, words=self.words + (event.word,))
+        return state.advance(time())
 
     def dump(self) -> dict[str, object]:
         data = asdict(self)

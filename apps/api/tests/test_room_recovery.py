@@ -546,6 +546,7 @@ def test_recovery_page_cannot_overwrite_a_newer_turn(engine, monkeypatch):
         coordinator.set_ready(room.id, guest, True)
         coordinator.start(room.id, host)
         first = next(job for job in presence.schedule(room.id) if job.kind == "game")
+        monkeypatch.setattr("domains.word_chain.rules.time", lambda: first.game_deadline - 5)
         original_lock = presence.lock
 
         @contextmanager

@@ -236,6 +236,8 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
 
     presence = host.app_state["presence"]
     deadline = next(job for job in presence.schedule(room_id) if job.kind == "game")
+    # 앞선 작업이 지연돼 단어를 판정할 때는 원래 마감에서 10초가 지난 상황이다.
+    processed_at = deadline.game_deadline + 10
     body = {"match_id": deadline.match_id, "turn": 0, "word": word, "request_id": "first"}
     submitted, closing = Event(), Event()
     update = RoomCoordinator._update
@@ -243,7 +245,7 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
     def clock():
         if submitted.is_set():
             closing.set()
-            return deadline.game_deadline
+            return processed_at
         return deadline.game_deadline + offset
 
     def pause_before_room_lock(self, *args, **kwargs):
@@ -253,6 +255,8 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
         return update(self, *args, **kwargs)
 
     monkeypatch.setattr("domains.rooms.application.coordinator.time", clock)
+    monkeypatch.setattr("domains.word_chain.rules.time", lambda: processed_at)
+    monkeypatch.setattr("domains.rooms.application.query.time", lambda: processed_at)
     monkeypatch.setattr(RoomCoordinator, "_update", pause_before_room_lock)
     with ThreadPoolExecutor(max_workers=1) as pool:
         response = pool.submit(host.post, f"{url}/words", json=body)
@@ -264,3 +268,6 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
     assert state["turn"] == 1
     assert state["players"][0]["score"] == score
     assert state["words"] == (["사과"] if score > 0 else [])
+    assert state["remaining_ms"] == 10000
+    current = next(job for job in presence.schedule(room_id) if job.kind == "game")
+    assert current.game_deadline == state["deadline"] == processed_at + 10
