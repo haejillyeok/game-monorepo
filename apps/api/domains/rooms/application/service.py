@@ -1,13 +1,20 @@
 from collections.abc import Generator
 from contextlib import contextmanager
+from enum import Enum, auto
 
-from domains.games.domain import GameStateValidationError, PlayerAction
+from domains.games.domain import GameStateValidationError, PlayerAction, TurnDeadline
 from domains.games.registry import GameRegistry
 from domains.rooms.application.mapper import RoomRestoreError, restore_room, room_record
 from domains.rooms.application.repository import RoomRepository
 from domains.rooms.domain.errors import RoomNotFoundError, RoomVersionConflictError
 from domains.rooms.domain.room import KEEP_PASSWORD, Room, RoomStatus
 from domains.transaction import Transaction
+
+
+class ActionResult(Enum):
+    APPLIED = auto()
+    DUPLICATE = auto()
+    IGNORED = auto()
 
 
 class RoomService:
@@ -41,21 +48,30 @@ class RoomService:
         with self._edit(room_id) as room:
             room.join(user_id, password)
 
-    def leave(self, room_id: str, user_id: int) -> None:
+    def leave(self, room_id: str, user_id: int) -> Room:
         with self._edit(room_id) as room:
             room.leave(user_id)
+        return room
 
     def set_ready(self, room_id: str, user_id: int, ready: bool) -> None:
         with self._edit(room_id) as room:
             room.set_ready(user_id, ready)
 
-    def start(self, room_id: str, user_id: int) -> None:
+    def start(self, room_id: str, user_id: int) -> Room:
         with self._edit(room_id) as room:
             room.start(user_id)
+        return room
 
-    def apply_action(self, room_id: str, action: PlayerAction) -> bool:
+    def apply_action(self, room_id: str, action: PlayerAction | TurnDeadline) -> tuple[Room, ActionResult]:
         with self._edit(room_id) as room:
-            return room.apply_action(action)
+            changed = room.apply_action(action)
+        if changed:
+            return room, ActionResult.APPLIED
+        session = room.session
+        if (isinstance(action, PlayerAction) and session and action.match_id == session.match_id
+                and action.user_id in room.members and action.key in session.processed):
+            return room, ActionResult.DUPLICATE
+        return room, ActionResult.IGNORED
 
     def configure(
         self, room_id: str, user_id: int, name: str | None = None,

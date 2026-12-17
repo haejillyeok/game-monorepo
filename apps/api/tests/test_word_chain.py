@@ -1,0 +1,87 @@
+from dataclasses import replace
+
+import pytest
+
+from domains.games.domain import GameSession, InvalidAction, PlayerLeft, TurnDeadline
+from domains.word_chain.lexicon import can_continue
+from domains.word_chain.rules import SubmitWord, WordChainRules
+
+
+@pytest.mark.parametrize(("seconds", "points"), [(10, 10), (8, 10), (7.9, 5), (5, 5), (3, 3), (0.1, 1)])
+def test_time_score(seconds, points):
+    state = WordChainRules().start((1, 2))
+    result = state.apply(SubmitWord("m", 1, state.next_deadline - seconds, "a", 0, "사과"))
+    assert result.scores == (points, 0)
+    assert result.turn == 1
+
+
+def test_retries_timeouts_and_departure():
+    game = GameSession.start(WordChainRules(), (1, 2, 3))
+    deadline = game.state.next_deadline
+    action = SubmitWord(game.match_id, 1, deadline - 5, "a", 0, "기쁨")
+    game = game.apply(action)
+    assert game.state.scores == (0, 0, 0)
+    assert game.state.next_deadline == deadline
+    with pytest.raises(InvalidAction):
+        game.apply(replace(action, request_id="late", received_at=deadline))
+
+    game = game.apply(replace(action, word="사과", request_id="b"))
+    for key, word in enumerate(("사과", "사과", "과뫄뫄", "기차")):
+        wrong = SubmitWord(game.match_id, 2, deadline, str(key), 1, word)
+        game = game.apply(wrong)
+        assert game.apply(wrong) is game
+    assert game.state.scores == (5, -25, 0)
+    assert game.state.next_deadline == deadline + 5
+
+    timeout = TurnDeadline(game.match_id, deadline + 5, deadline + 5)
+    game = game.apply(timeout)
+    assert game.state.scores == (5, -35, 0)
+    assert game.apply(timeout) is game
+    game = game.apply(PlayerLeft(game.match_id, 3, (1, 2)))
+    assert game.state.view(1)["current"] == 0
+    assert game.state.view(1)["round"] == 2
+    assert not game.state.finished
+    game = game.apply(PlayerLeft(game.match_id, 2, (1,)))
+    assert game.state.finished and game.state.next_deadline is None
+
+
+def test_four_players_restore_each_turn_and_finish_without_input():
+    rules = WordChainRules()
+    members = (11, 12, 13, 14)
+    game = GameSession.start(rules, members)
+    for turn in range(32):
+        game = GameSession.restore(rules, game.match_id, members, game.dump())
+        view = game.state.view(11)
+        assert view["round"] == turn // 4 + 1
+        assert view["current"] == turn % 4
+        due = game.state.next_deadline
+        assert game.apply(TurnDeadline(game.match_id, due, due - 1)) is game
+        game = game.apply(TurnDeadline(game.match_id, due, due))
+    assert game.state.finished and game.state.next_deadline is None
+    assert game.state.scores == (-80,) * 4
+    assert all(p["rank"] == 1 for p in game.state.view(11)["players"])
+
+
+def test_non_current_departure_does_not_restart_timer():
+    state = WordChainRules().start((1, 2, 3))
+    result = state.apply(PlayerLeft("m", 2, (1, 3)))
+    assert result.next_deadline == state.next_deadline
+    next_state = result.apply(TurnDeadline("m", state.next_deadline, state.next_deadline))
+    assert next_state.turn == 2
+    assert next_state.view(3)["current"] == 1
+
+
+def test_reject_dead_end_before_it_blocks_every_remaining_turn():
+    state = WordChainRules().start((1, 2))
+    now = state.next_deadline - 8
+    blocked = state.apply(SubmitWord("m", 1, now, "a", 0, "요셉"))
+    assert blocked.words == ()
+    assert blocked.turn == 0 and blocked.next_deadline == state.next_deadline
+    assert blocked.scores == (0, 0) and "한방" in blocked.message
+    assert blocked.apply(SubmitWord("m", 1, now, "b", 0, "사과")).words == ("사과",)
+
+
+def test_only_unused_follow_up_can_keep_a_chain_open():
+    # 사전에서 숍으로 시작하는 명사는 숍제 하나뿐이다.
+    assert can_continue("워크숍", ())
+    assert not can_continue("워크숍", ("숍제",))

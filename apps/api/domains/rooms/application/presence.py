@@ -4,7 +4,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 from typing import TYPE_CHECKING, Literal
 from weakref import WeakValueDictionary
 
@@ -48,9 +48,11 @@ class RoomListener:
 
 @dataclass(frozen=True)
 class RoomWork:
-    kind: Literal["expire", "membership", "update"]
+    kind: Literal["expire", "membership", "update", "game"]
     deadline: float
     user_id: int | None = None
+    match_id: str | None = None
+    game_deadline: float | None = None
     policy: SchedulePolicy = field(
         default_factory=lambda: SchedulePolicy(retry_interval=RETRY_SECONDS),
     )
@@ -136,6 +138,7 @@ class RoomPresence:
         self.recovery = RoomRecovery(self.wake)
         self.snapshots = RoomSnapshotCache()
         self._rooms: dict[str, dict[int, Connection]] = {}
+        self._games: dict[str, RoomWork] = {}
         self._locks = RoomLockRegistry()
         self._quarantined: set[str] = set()
 
@@ -172,6 +175,7 @@ class RoomPresence:
         # 호출자는 해당 객실의 잠금을 보유한다.
         self.notify(room_id)
         self.recovery.discard(room_id)
+        self._games.pop(room_id, None)
         self._quarantined.add(room_id)
         for user_id in self._rooms.pop(room_id, {}):
             self.recovery.clear_result((room_id, user_id))
@@ -194,6 +198,20 @@ class RoomPresence:
         return bool(members) and all(
             member.deadline is not None and member.deadline <= now for member in members.values()
         )
+
+    def schedule_game(self, room_id: str, session: "GameSession | None"):
+        deadline = session.state.next_deadline if session else None
+        previous = self._games.get(room_id)
+        if session is None or deadline is None:
+            if self._games.pop(room_id, None) is None:
+                return
+        else:
+            if previous and (previous.match_id, previous.game_deadline) == (session.match_id, deadline):
+                return
+            # 판은 재시작 후에도 복원할 수 있게 절대 시각을 저장한다.
+            due = self.clock() + (deadline - time())
+            self._games[room_id] = RoomWork("game", due, match_id=session.match_id, game_deadline=deadline)
+        self.wake(room_id)
 
     def schedule(self, room_id: str) -> tuple[RoomWork, ...] | None:
         """빈 튜플은 상태 변경을 기다리는 객실이고 None은 정리할 객실이다."""
@@ -219,6 +237,8 @@ class RoomPresence:
                 continue
             if self.recovery.pending_membership((room_id, user_id)) is None:
                 work.append(RoomWork("expire", connection.expiry_at, user_id))
+        if not update and not pending and room_id in self._games:
+            work.append(self._games[room_id])
         return tuple(work)
 
     def restore(self, key: Membership):
@@ -263,6 +283,7 @@ class RoomPresence:
                     notify()
             if not members:
                 del self._rooms[key[0]]
+                self._games.pop(key[0], None)
         self.wake(key[0])
 
     def confirm_connection(self, key: Membership, expected: Connection, token: Listener) -> bool:

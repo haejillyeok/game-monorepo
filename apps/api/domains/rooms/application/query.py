@@ -1,5 +1,6 @@
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from time import time
 
 from domains.games.domain import GameSession
 from domains.rooms.application.mapper import RoomRestoreError
@@ -61,6 +62,17 @@ class RoomDetail:
         view = GameView(session.game_type, session.match_id, deepcopy(session.state.view(user_id)))
         return replace(self, game=view)
 
+    def for_delivery(self) -> "RoomDetail":
+        # 캐시된 판도 전송 시점마다 공개된 마감까지 남은 시간을 다시 계산한다.
+        if self.game is None:
+            return self
+        deadline = self.game.state.get("deadline")
+        if type(deadline) not in (int, float):
+            return self
+        remaining = max(0, round((deadline - time()) * 1000))
+        state = {**self.game.state, "remaining_ms": remaining}
+        return replace(self, game=replace(self.game, state=state))
+
 
 class RoomQueryService:
     def __init__(self, rooms: RoomService, users: UserService, presence: RoomPresence):
@@ -87,7 +99,7 @@ class RoomQueryService:
 
             cached = self.presence.snapshots.get(room_id)
             if cached is not None:
-                return cached.for_member(user_id)
+                return cached.for_member(user_id).for_delivery()
 
             try:
                 with self.rooms.transaction():
@@ -102,7 +114,7 @@ class RoomQueryService:
 
             entry = SnapshotEntry(room.members, detail, room.session)
             self.presence.snapshots.store(room_id, entry)
-            return entry.for_member(user_id)
+            return entry.for_member(user_id).for_delivery()
 
     def get_detail(self, room_id: str, user: User) -> RoomDetail:
         if self.presence.is_quarantined(room_id):
@@ -125,7 +137,7 @@ class RoomQueryService:
             profiles = self.users.find_by_ids(others) if others else {}
         profiles[user.id] = user
         try:
-            return RoomDetail.from_room(room, profiles).with_game(room.session, user.id)
+            return RoomDetail.from_room(room, profiles).with_game(room.session, user.id).for_delivery()
         except RoomMemberUnavailableError:
             self.rooms.require_no_transaction()
             with self.presence.lock(room_id):

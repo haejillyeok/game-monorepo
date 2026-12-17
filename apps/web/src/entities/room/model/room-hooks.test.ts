@@ -7,7 +7,10 @@ import { useRoomList } from "./use-room-list";
 
 const room = {
   id: "room-1", name: "본관", status: "playing", is_private: false,
-  game: { game_type: "word_chain", match_id: "match-1", state: { finished: false } },
+  game: { game_type: "word_chain", match_id: "match-1", state: {
+    finished: false, turn: 0, round: 1, current: 0, deadline: 123, remaining_ms: 8000, message: "", words: [],
+    players: [{ role: "쥐", member: 0, score: 0, rank: 1 }],
+  } },
   members: [{ public_id: "토끼#123456", display_name: "토끼", tag: "123456", ready: false, is_host: true }],
 };
 const summary = { ...room, member_count: 1, joined: true };

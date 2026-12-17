@@ -77,11 +77,26 @@ test("방장은 모두 준비하면 시작하고 진행과 종료를 실시간�
   fireEvent.click(start);
   await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1/start", expect.objectContaining({ method: "POST" })));
   expect(start.disabled).toBe(true);
-  const game = { game_type: "word_chain", match_id: "m", state: { finished: false } };
+  const players = [{ role: "쥐", member: 0, score: 0, rank: 1 }, { role: "소", member: 1, score: 0, rank: 1 }];
+  const state = { finished: false, round: 1, turn: 0, deadline: Date.now() / 1000 + 10, remaining_ms: 10000, current: 0, players, words: [], message: "" };
+  const game = { game_type: "word_chain", match_id: "m", state };
   update({ ...room, status: "playing", game });
   expect(screen.queryByText("놀이 시작")).toBeNull();
   expect(screen.getByText("놀이 중")).toBeTruthy();
-  update({ ...room, status: "finished", members: [host], game: { ...game, state: { finished: true } } });
+  const input = screen.getByLabelText("끝말잇기 단어") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "사과" } });
+  fireEvent.click(screen.getByText("제출"));
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1/words",
+    expect.objectContaining({ method: "POST" })));
+  expect(JSON.parse(String(request.mock.calls.at(-1)?.[1].body))).toMatchObject({ word: "사과", turn: 0, match_id: "m" });
+  update({ ...room, status: "playing", game: { ...game, state: { ...state, turn: 1, current: 1, words: ["사과"] } } });
+  expect((screen.getByLabelText("끝말잇기 단어") as HTMLInputElement).disabled).toBe(true);
+  expect(screen.getByRole("heading", { name: "사과" })).toBeTruthy();
+  update({ ...room, status: "finished", game: { ...game, state: {
+    ...state, round: 8, turn: 16, finished: true, current: null, deadline: null,
+  } } });
+  expect(screen.getByText("공동 우승")).toBeTruthy();
+  expect(screen.queryByText("제출")).toBeNull();
   expect(screen.getByText("놀이 종료")).toBeTruthy();
 });
 
@@ -221,5 +236,37 @@ test("응답 기한이 지나도 자동 재전송하지 않고 늦은 성공 응
     expect(input.value).toBe("");
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test.each([-60000, 60000])("기기 시계가 %i ms 어긋나도 서버 잔여 시간으로 제출한다", async skew => {
+  const { update, request } = await setup(host);
+  const serverNow = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(serverNow + skew);
+  const perf = vi.spyOn(performance, "now").mockReturnValue(1000);
+  try {
+    const state = {
+      finished: false, round: 1, turn: 0, deadline: serverNow / 1000 + 6, remaining_ms: 6000,
+      current: 0, words: [], message: "",
+      players: [{ role: "쥐", member: 0, score: 0, rank: 1 }, { role: "소", member: 1, score: 0, rank: 1 }],
+    };
+    const game = { game_type: "word_chain", match_id: "m", state };
+    update({ ...room, status: "playing", game });
+    expect(screen.getByText("6초")).toBeTruthy();
+    clock.mockReturnValue(serverNow - skew);
+    perf.mockReturnValue(3000);
+    await screen.findByText("4초");
+    const input = screen.getByLabelText("끝말잇기 단어") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "사과" } });
+    request.mockResolvedValueOnce(Response.json({}, { status: 409 }));
+    fireEvent.click(screen.getByText("제출"));
+    await screen.findByRole("alert");
+    expect(input.value).toBe("사과");
+    perf.mockReturnValue(7000);
+    await screen.findByText("0초");
+    expect((screen.getByText("제출") as HTMLButtonElement).disabled).toBe(true);
+  } finally {
+    perf.mockRestore();
+    clock.mockRestore();
   }
 });

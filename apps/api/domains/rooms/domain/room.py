@@ -3,7 +3,7 @@ from hashlib import pbkdf2_hmac
 from secrets import compare_digest, token_bytes
 from uuid import uuid4
 
-from domains.games.domain import GameRules, GameSession, PlayerAction, PlayerLeft
+from domains.games.domain import GameRules, GameSession, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline
 from domains.rooms.domain import errors
 
 KEEP_PASSWORD = sentinel("KEEP_PASSWORD")
@@ -192,13 +192,17 @@ class Room:
         self._ready.clear()
         self._status = RoomStatus.FINISHED if self._session.state.finished else RoomStatus.PLAYING
 
-    def apply_action(self, action: PlayerAction) -> bool:
+    def apply_action(self, action: PlayerAction | TurnDeadline) -> bool:
         if self._status != RoomStatus.PLAYING or self._session is None:
             return False
         if self._session.match_id != action.match_id:
             return False
-        self._require_member(action.user_id)
-        updated = self._session.apply(action)
+        if isinstance(action, PlayerAction):
+            self._require_member(action.user_id)
+        try:
+            updated = self._session.apply(action)
+        except InvalidAction as exc:
+            raise errors.RoomVersionConflictError() from exc
         if updated == self._session:
             return False
         self._session = updated

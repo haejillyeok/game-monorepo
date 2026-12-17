@@ -23,6 +23,7 @@ import type {
   SuccessResponseListRoomSummary,
   SuccessResponseRoomDetail,
   SuccessResponseStr,
+  WordRequest,
 } from '../models/index';
 
 export interface ConfigureRoomApiV1RoomsRoomIdPatchRequest {
@@ -72,6 +73,12 @@ export interface SetReadyApiV1RoomsRoomIdReadyPutRequest {
 
 export interface StartRoomApiV1RoomsRoomIdStartPostRequest {
     roomId: string;
+    guestSession?: string | null;
+}
+
+export interface SubmitWordApiV1RoomsRoomIdWordsPostRequest {
+    roomId: string;
+    wordRequest: WordRequest;
     guestSession?: string | null;
 }
 
@@ -433,6 +440,52 @@ export class RoomsApi extends runtime.BaseAPI {
      */
     async startRoomApiV1RoomsRoomIdStartPost(requestParameters: StartRoomApiV1RoomsRoomIdStartPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.startRoomApiV1RoomsRoomIdStartPostRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Submit Word
+     */
+    async submitWordApiV1RoomsRoomIdWordsPostRaw(requestParameters: SubmitWordApiV1RoomsRoomIdWordsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        if (requestParameters['roomId'] == null) {
+            throw new runtime.RequiredError(
+                'roomId',
+                'Required parameter "roomId" was null or undefined when calling submitWordApiV1RoomsRoomIdWordsPost().'
+            );
+        }
+
+        if (requestParameters['wordRequest'] == null) {
+            throw new runtime.RequiredError(
+                'wordRequest',
+                'Required parameter "wordRequest" was null or undefined when calling submitWordApiV1RoomsRoomIdWordsPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/rooms/{room_id}/words`;
+        urlPath = urlPath.replace(`{${"room_id"}}`, encodeURIComponent(String(requestParameters['roomId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['wordRequest'],
+        }, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Submit Word
+     */
+    async submitWordApiV1RoomsRoomIdWordsPost(requestParameters: SubmitWordApiV1RoomsRoomIdWordsPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.submitWordApiV1RoomsRoomIdWordsPostRaw(requestParameters, initOverrides);
     }
 
 }

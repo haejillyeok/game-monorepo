@@ -257,7 +257,7 @@ def test_room_socket_follows_asyncapi(client):
         }
 
 
-def test_room_sync_across_members_and_tabs(client):
+def test_room_sync_across_members_and_tabs(client, monkeypatch):
     room_id = create(client)
     url = f"{ROOMS}/{room_id}"
     host_cookie = client.cookies["guest_session"]
@@ -280,8 +280,19 @@ def test_room_sync_across_members_and_tabs(client):
             client.cookies.set("guest_session", host_cookie)
             assert client.patch(url, json={"name": "신관", "password": "1234"}).status_code == 204
             assert host.receive_json() == guest.receive_json() == tab.receive_json() == expected()
+            now = time.time()
+            monkeypatch.setattr("domains.rooms.application.query.time", lambda: now)
+            monkeypatch.setattr("domains.word_chain.rules.time", lambda: now)
             assert client.post(f"{url}/start").status_code == 204
-            assert host.receive_json() == guest.receive_json() == tab.receive_json() == expected()
+            first = host.receive_json()
+            assert first == guest.receive_json() == tab.receive_json() == expected()
+            assert first["data"]["game"]["state"]["remaining_ms"] == 10000
+
+            now += 4
+            with connect(client, room_id) as reconnected:
+                current = initial_snapshot(reconnected)
+                assert current == expected()
+                assert current["data"]["game"]["state"]["remaining_ms"] == 6000
 
             assert client.post(f"{url}/leave").status_code == 204
             with pytest.raises(WebSocketDisconnect) as closed:

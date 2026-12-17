@@ -68,6 +68,17 @@ class PlayerLeft(GameEvent):
         object.__setattr__(self, "key", EventKey("departure", self.user_id, "leave"))
 
 
+@dataclass(frozen=True)
+class TurnDeadline:
+    match_id: str
+    deadline: float
+    now: float
+
+
+class InvalidAction(ValueError):
+    pass
+
+
 class GameState(Protocol):
     @property
     def finished(self) -> bool: ...
@@ -75,7 +86,7 @@ class GameState(Protocol):
     @property
     def next_deadline(self) -> float | None: ...
 
-    def apply(self, event: GameEvent) -> "GameState": ...
+    def apply(self, event: GameEvent | TurnDeadline) -> "GameState": ...
 
     def dump(self) -> dict[str, object]: ...
 
@@ -197,9 +208,14 @@ class GameSession:
             ],
         }
 
-    def apply(self, event: GameEvent) -> "GameSession":
+    def apply(self, event: GameEvent | TurnDeadline) -> "GameSession":
         if event.match_id != self.match_id or self.state.finished:
             return self
+
+        if isinstance(event, TurnDeadline):
+            if event.deadline != self.state.next_deadline or event.now < event.deadline:
+                return self
+            return replace(self, state=self.state.apply(event))
 
         key = event.key
         if key in self.processed:

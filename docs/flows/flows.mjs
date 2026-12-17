@@ -1,6 +1,6 @@
 const repository = {
   url: "https://github.com/haejillyeok/game-monorepo.git",
-  revision: "bac5041b142eb3b999a764cb94a4c71e5b0ceb0a",
+  revision: "9db53b52879f5cc962b3701c25a4791cfd224c8b",
 };
 
 const source = (path, line, end_line) => ({ path, line, end_line });
@@ -21,7 +21,8 @@ const roomPolicy = source("apps/web/docs/adr/0005-room-connection.md");
 const implemented = "FE 구현 / BE 구현";
 const enterLobby = source("apps/web/src/features/enter-lobby/model/enter-lobby.ts", 1, 7);
 const session = source("apps/web/src/entities/guest/api/guest.ts", 13, 28);
-const search = source("apps/api/domains/rooms/presentation/router.py", 60, 68);
+const search = source("apps/api/domains/rooms/presentation/router.py", 78, 86);
+const human = source("docs/adr/0021-human-play.md");
 const rules = [
   "0001-play-modes",
   "0002-room-lifecycle",
@@ -36,7 +37,10 @@ const [mode, waiting, turn, score, vote, ranking, departure, connection] = rules
 
 const api = "FE 미구현 / BE 구현";
 const planned = "FE 미구현 / BE 미구현";
-const partial = "FE 미구현 / BE 일부";
+const gameScreen = source("apps/web/src/features/word-chain/index.tsx");
+const wordChain = source("apps/api/domains/word_chain/rules.py");
+const lexicon = source("apps/api/domains/word_chain/lexicon.py");
+const humanGame = [human, wordChain, gameScreen];
 
 function step(id, lane, col, label, sublabel, tag, sources, href, explanation) {
   return {
@@ -88,12 +92,12 @@ export const flows = [
       step("home", "entry", 0, "호텔 해질녘", "바로 입장", "FE 구현 / BE 해당 없음", [entry]),
       step("session", "entry", 1, "내 정보 조회", "게스트 쿠키 확인", "FE 구현 / BE 구현", [enterLobby, session, guest]),
       step("create", "entry", 2, "게스트 생성", "쿠키 발급", "FE 구현 / BE 구현", [enterLobby, session, guest]),
-      step("choose", "entry", 3, "모드 선택", "1인 대결 준비 중", "FE 일부 / BE 해당 없음", [waiting, mode, lobby]),
+      step("choose", "entry", 3, "모드 선택", "사람끼리 먼저 지원", "FE 일부 / BE 해당 없음", [human, waiting, lobby]),
       step("solo", "solo", 3, "AI와 바로 시작", "사람 1명", planned, [mode, waiting]),
       step("room", "multi", 3, "객실 입장과 준비", "손님 준비와 취소", implemented, [lobby, controls, room(142, 193)], "room.html"),
       step("start", "multi", 4, "방장이 시작", "객실 상태 변경", implemented, [controls, room(185, 193)]),
-      step("play", "solo", 4, "끝말잇기", "AI 포함 8라운드", planned, [mode, turn], "game.html"),
-      step("result", "solo", 5, "결과 공개", "승패 또는 순위", planned, [ranking, vote]),
+      step("play", "solo", 4, "끝말잇기", "사람끼리 8라운드", implemented, humanGame, "game.html"),
+      step("result", "solo", 5, "결과 공개", "사람끼리 점수순", implemented, humanGame),
       step(
         "leave",
         "exit",
@@ -104,7 +108,7 @@ export const flows = [
         [roomConnection, presence, connection],
         "presence.html",
       ),
-      step("early", "exit", 5, "멀티 조기 종료", "종료 표시, 결과 미구현", "FE 일부 / BE 일부", [roomView, departure, room(156, 172)]),
+      step("early", "exit", 5, "멀티 조기 종료", "현재 점수 공개", implemented, humanGame),
     ],
     [
       ["home", "session"],
@@ -139,7 +143,7 @@ export const flows = [
       step("verify", "join", 2, "참가 여부 확인", "전원 만료 시 입장 보류", implemented,
         [roomAccess, roomClient, room(142, 154)], undefined,
         "기존 참가자가 모두 만료되면 퇴장 처리 중에도 새 손님을 받지 않는다. 일부만 만료됐다면 정원과 권한을 확인한다."),
-      step("quick", "quick", 1, "빠른 입장", "본인 입장 결과 먼저 확인", implemented, [roomAccess, roomClient, coordinator(187, 189)], undefined,
+      step("quick", "quick", 1, "빠른 입장", "본인 입장 결과 먼저 확인", implemented, [roomAccess, roomClient, coordinator(245, 253)], undefined,
         "같은 사용자의 진행 중인 요청이나 미확인 입장이 있으면 보류한다. 성공 응답이 유실돼도 첫 연결 전까지 같은 객실을 반환하며 기한은 연장하지 않는다. 새 후보는 오래된 공개 객실부터 확인하며 다른 참가자의 퇴장 확인이 끝나지 않은 후보는 건너뛴다."),
       step(
         "reject",
@@ -148,15 +152,15 @@ export const flows = [
         "입장 불가",
         "다른 객실 찾기",
         implemented,
-        [roomAccess, room(142, 154), coordinator(187, 189)],
+        [roomAccess, room(142, 154), coordinator(245, 253)],
         undefined,
         "놀이 중이거나 정원이 찬 객실은 신규 입장을 제한한다. 기존 참가자는 다시 입장하지 않고 복귀한다. 비밀번호 오류와 빠른 입장 후보 소진도 실패로 처리한다.",
       ),
-      step("wait", "join", 3, "객실 접속", "새 손님은 준비 전", implemented, [roomView, room(142, 154), waiting, source("docs/adr/0019-chat-input.md"), source("docs/adr/0020-chat-rate.md"), source("apps/web/src/features/room-chat/index.tsx")], undefined,
+      step("wait", "join", 3, "객실 접속", "새 손님은 준비 전", implemented, [waiting, source("docs/adr/0019-chat-input.md"), source("docs/adr/0020-chat-rate.md")], undefined,
         "대기 중 연결된 참가자는 같은 객실에서 채팅할 수 있다. 한 번에 300자까지, 3초에 5건까지 보낼 수 있다. 서버가 비속어를 가려 전달한다."),
       step("ready", "join", 4, "손님 준비와 취소", "손님만 변경 가능", implemented, [controls, room(174, 183)]),
-      step("check", "host", 4, "방장 시작 요청", "참가자 확정 후 시작", implemented, [controls, room(185, 193)], undefined,
-        "손님이 한 명 이상이고 모두 준비해야 한다. 입퇴장 확인이나 만료 재시도가 남아 있으면 시작을 보류한다."),
+      step("check", "host", 4, "방장 시작 요청", "참가자 확정 후 시작", implemented, [human, controls, room(185, 193)], undefined,
+        "사람끼리 대결은 방장을 포함해 2~4명이 참가한다. 손님이 한 명 이상이고 모두 준비해야 한다. 입퇴장 확인이나 만료 재시도가 남아 있으면 시작을 보류한다."),
       step("start", "host", 5, "게임 진행 상태", "준비 표시 초기화", implemented, [roomView, room(185, 193)], "game.html"),
       step("exit", "quick", 3, "퇴장과 재접속", "참가 확인 후 복귀", implemented, [roomAccess, roomConnection, presence], "presence.html"),
     ],
@@ -192,14 +196,14 @@ export const flows = [
       step("live", "live", 1, "객실 연결 유지", "승인 후 탭별 연결 확정", implemented, [roomClient, roomConnection, presence], undefined, "소켓을 승인한 뒤에도 같은 입장 기록과 유효한 접속 기한을 확인해야 연결이 확정된다."),
       step("grace", "grace", 1, "자동 재접속", "마지막 연결 후 10초", implemented, [roomConnection, presence, connection], undefined, "연결 장애가 계속되면 수동 재연결을 안내한다. 세션이 만료되면 진입 화면으로 이동한다."),
       step("leave", "leave", 1, "모든 탭 퇴장", "참여한 탭은 로비로", implemented, [
-        roomConnection, roomPolicy, coordinator(141, 156),
+        roomConnection, roomPolicy, coordinator(155, 175),
       ], undefined, "한 탭에서 나가면 다른 탭도 소켓 종료 후 참가 여부를 다시 확인한다. 퇴장이 확정되면 같은 객실을 연 모든 탭이 로비로 돌아간다. 게스트 계정은 유지한다."),
       step("closed", "leave", 0, "객실 폐쇄", "마지막 참가자 퇴장", api, [room(156, 168)]),
       step("host", "leave", 2, "남은 참가자 확인", "방장 이탈 시 위임", implemented, [roomView, room(156, 172), waiting]),
       step("wait", "grace", 2, "대기 유지", "재입장 가능", api, [waiting, room(142, 172)], "room.html"),
-      step("skip", "game", 2, "게임 계속", "이탈자 턴 건너뛰기", partial, [departure, room(156, 172)], "game.html"),
-      step("finish", "game", 3, "객실 즉시 종료", "투표 생략", implemented, [roomView, departure, room(156, 172)]),
-      step("result", "game", 4, "현재 점수 공개", "남은 라운드 생략", planned, [departure]),
+      step("skip", "game", 2, "게임 계속", "이탈자 턴 건너뛰기", implemented, humanGame, "game.html"),
+      step("finish", "game", 3, "객실 즉시 종료", "투표 생략", implemented, [human, roomView, room(156, 172)]),
+      step("result", "game", 4, "현재 점수 공개", "남은 라운드 생략", implemented, humanGame),
     ],
     [
       ["first", "live", "연결"],
@@ -221,18 +225,19 @@ export const flows = [
     "게임 | 턴 판정부터 최종 순위까지",
     { retry: "같은 턴", play: "끝말잇기", timeout: "시간 초과와 승패", vote: "멀티 투표" },
     [
-      step("start", "play", 0, "AI 1명 추가", "멀티는 역할 무작위", planned, [mode]),
-      step("input", "play", 1, "단어 입력", "턴당 10초", planned, [turn]),
+      step("start", "play", 0, "참가자 구성", "기본은 사람 2~4명", implemented, humanGame, undefined,
+        "사람끼리 대결은 빈자리를 채우지 않는다. 추후 1인 대결과 AI 추리 대결에만 AI 한 명을 추가한다. 멀티플레이에서는 역할을 무작위로 배정한다."),
+      step("input", "play", 1, "단어 입력", "턴당 10초", implemented, [turn, wordChain, gameScreen]),
       step(
         "judge",
         "play",
         2,
         "단어 판정",
         "길이와 사전, 끝 글자",
-        planned,
-        [turn],
+        implemented,
+        [lexicon, wordChain, gameScreen],
         undefined,
-        "두 글자 이상이어야 한다. 사전과 추가 카테고리, 앞 단어의 마지막 글자, 게임 내 중복 여부를 확인한다.",
+        "두 글자 이상이어야 한다. 표준국어대사전 명사 목록, 앞 단어의 마지막 글자, 게임 내 중복 여부를 확인한다.",
       ),
       step(
         "retry",
@@ -240,8 +245,8 @@ export const flows = [
         2,
         "감점 누적",
         "한방 단어는 0점",
-        planned,
-        [turn, score],
+        implemented,
+        [lexicon, wordChain, gameScreen],
         undefined,
         "중복은 -10점, 오탈자나 없는 단어는 -5점이다. 입력마다 가장 큰 감점 하나만 적용하며 타이머는 유지한다.",
       ),
@@ -251,13 +256,13 @@ export const flows = [
         3,
         "남은 시간으로 득점",
         "+1 / +3 / +5 / +10",
-        planned,
-        [score],
+        implemented,
+        [score, lexicon, gameScreen],
         undefined,
         "남은 시간이 8초 이상이면 10점, 5초 이상이면 5점, 3초 이상이면 3점, 0초 초과면 1점이다.",
       ),
-      step("loss", "timeout", 1, "시간 초과", "AI도 10점 감점", planned, [score]),
-      step("next", "play", 4, "턴 종료", "8라운드 완료 확인", planned, [turn]),
+      step("loss", "timeout", 1, "시간 초과", "10점 감점", implemented, [score, wordChain, gameScreen]),
+      step("next", "play", 4, "턴 종료", "8라운드 완료 확인", implemented, [turn, wordChain, gameScreen]),
       step("solo", "timeout", 5, "1인 승패", "AI와 점수 비교", planned, [ranking]),
       step("vote", "vote", 4, "AI 후보 지목", "선택 후 투표 확정", planned, [vote]),
       step("pending", "vote", 3, "투표 대기", "미참여는 0점", planned, [vote]),
@@ -266,13 +271,13 @@ export const flows = [
         "vote",
         5,
         "사람만 순위 계산",
-        "동점은 정답자 우선",
-        planned,
-        [vote, ranking],
+        "기본은 단어 점수순",
+        implemented,
+        humanGame,
         undefined,
-        "AI를 맞히면 +30점, 사람을 고르면 -10점이다. 지목받은 사람은 표마다 10점을 잃는다. 단어 점수와 합산한 뒤 정답 여부도 같으면 공동 순위다.",
+        "사람끼리 대결은 단어 점수가 같으면 공동 순위다. AI 추리 대결에서만 동점일 때 정답자가 앞선다. AI를 맞히면 +30점, 사람을 고르면 -10점이다. 지목받은 사람은 표마다 10점을 잃는다. 단어 점수와 합산한 뒤 정답 여부도 같으면 공동 순위다.",
       ),
-      step("leave", "retry", 0, "멀티 이탈", "확정 후 복귀 불가", api, [room(142, 172), departure], "presence.html"),
+      step("leave", "retry", 0, "멀티 이탈", "확정 후 복귀 불가", implemented, [room(142, 172), departure], "presence.html"),
     ],
     [
       ["start", "input"],
@@ -286,7 +291,8 @@ export const flows = [
       ["gain", "next"],
       ["next", "input", "다음 턴", "return"],
       ["next", "solo", "1인 완주"],
-      ["next", "vote", "멀티 완주"],
+      ["next", "rank", "사람끼리 완주"],
+      ["next", "vote", "AI 추리 완주"],
       ["vote", "pending", "미제출자 있음"],
       ["vote", "rank", "전원 제출"],
       ["pending", "rank", "전원 제출 또는 마감"],
@@ -312,7 +318,6 @@ function serverFlow() {
   const gamePlan = source("apps/api/docs/adr/0030-game-specific-rules.md");
   const contract = source("apps/api/domains/games/domain.py");
   const registry = source("apps/api/domains/games/registry.py");
-  const wordChain = source("apps/api/domains/word_chain/rules.py");
   const gameRecord = source("apps/api/domains/rooms/application/mapper.py");
   const roomDomain = source("apps/api/domains/rooms/domain/room.py");
   const extension = source("apps/api/docs/adr/0035-game-contracts.md");
@@ -394,23 +399,23 @@ function serverFlow() {
         "게임별 구현이 중첩 값까지 불변인 상태를 만든다. 필수 필드 누락과 저장된 상태의 불변성 위반은 해당 객실만 격리한다. 실행 중 발생한 구현 오류는 별도로 전달한다. GameState가 이벤트 처리, 종료 여부, 다음 기한, 저장 데이터와 참가자별 공개 정보를 정의한다."),
       step("wordChain", "games", 4, "끝말잇기 정책", "2~4명, 손님 전원 준비", backend,
         [wordChain, roomDomain, departure], undefined,
-        "멀티플레이 중 사람이 한 명 남으면 조기 종료한다. 단어 판정, AI와 투표는 아직 구현 전이다."),
+        "멀티플레이 중 사람이 한 명 남으면 조기 종료한다. 사람끼리 하는 끝말잇기의 단어 판정과 점수 계산을 구현했다. AI와 투표는 이후에 추가한다."),
       step("dispatch", "bridge", 0, "게임 이벤트 전달", "현재 판과 참가자 확인", backend,
         [contract, actions, extension], undefined,
-        "객실 잠금 안에서 현재 판의 사용자 행동과 참가자 이탈을 처리한다. 사용자 행동은 내부 호출만 지원한다. 턴과 투표 마감을 태스크에 연결하는 작업은 남아 있다."),
-      step("schedule", "bridge", 4, "다음 실행 시각 결정", "기한이 없으면 예약 해제", future,
+        "객실 잠금 안에서 현재 판의 사용자 행동과 참가자 이탈을 처리한다. 단어 제출과 턴 마감은 같은 판의 현재 차례에만 적용한다."),
+      step("schedule", "bridge", 4, "다음 실행 시각 결정", "기한이 없으면 예약 해제", backend,
         [gamePlan], undefined,
         "끝말잇기는 턴이나 투표의 마감, 동시 응답 퀴즈는 문제 마감을 알려 준다. 시간 제한이 없는 게임은 다음 입력을 기다린다. 게임이 종료되면 해당 판의 예약을 해제한다."),
-      step("turn", "game", 0, "턴 시작", "제출과 10초 기한 대기", future, [turn, gamePlan], "game.html",
+      step("turn", "game", 0, "턴 시작", "제출과 10초 기한 대기", backend, [turn, gamePlan], "game.html",
         "객실 태스크가 접속 기한과 턴 마감 중 먼저 도래하는 시각을 기다린다. 재접속 유예 중에도 턴 시간은 흐른다."),
       step("ai", "bridge", 1, "AI 차례", "10초 안에 단어 선택", future, [turn, score], undefined,
         "AI의 응답을 기다리는 중에도 턴 기한을 확인한다. 시간 안에 제출하지 못하면 사람과 같이 감점한다."),
-      step("timeout", "limit", 2, "시간 초과", "사람과 AI 모두 -10점", future, [turn, score], undefined,
+      step("timeout", "limit", 2, "시간 초과", "사람끼리 대결 -10점", backend, [turn, score], undefined,
         "사용자가 입력하지 않아도 기한이 지나면 해당 턴을 마치고 다음 차례로 넘긴다."),
-      step("round", "game", 3, "다음 차례 결정", "8라운드 완료 확인", future, [turn, departure], undefined,
-        "유효한 단어를 제출했거나 시간이 초과되면 이탈자를 건너뛰고 다음 차례를 정한다. 1인 대결은 완주하면 투표 없이 승패를 계산한다."),
+      step("round", "game", 3, "다음 차례 결정", "8라운드 완료 확인", backend, [human, turn, departure], undefined,
+        "유효한 단어를 제출했거나 시간이 초과되면 이탈자를 건너뛰고 다음 차례를 정한다. 사람끼리 완주하면 단어 점수로 즉시 순위를 정한다. 1인 대결은 완주하면 투표 없이 승패를 계산한다."),
       step("vote", "game", 4, "AI 추리 투표", "전원 제출 또는 마감", future, [vote, gamePlan], undefined,
-        "멀티플레이를 완주하고 사람이 두 명 이상 남으면 투표한다. 전원이 제출하면 마감 시각까지 기다리지 않는다."),
+        "AI 추리 대결을 완주하고 사람이 두 명 이상 남으면 투표한다. 전원이 제출하면 마감 시각까지 기다리지 않는다."),
     ],
     [
       ["register", "manager"], ["manager", "wait"], ["wait", "stop", "종료"],
@@ -421,11 +426,11 @@ function serverFlow() {
       ["db", "retry", "응답 유실"], ["retry", "wait", "미반영 재검사", "return"], ["retry", "confirmed", "반영 확인"], ["confirmed", "publish"],
       ["registry", "policy", "등록 규칙"], ["policy", "session", "시작 허용"],
       ["session", "rules", "상태 요청"], ["rules", "wordChain", "등록 구현"],
-      ["wait", "dispatch", "기한 연동 예정"], ["dispatch", "session", "판 확인"], ["dispatch", "turn", "턴 진행 예정"],
+      ["wait", "dispatch", "게임 기한 도래"], ["dispatch", "session", "판 확인"], ["dispatch", "turn", "현재 턴 확인"],
       ["turn", "schedule", "턴 마감"], ["vote", "schedule", "투표 마감"], ["schedule", "wait", "다음 실행 시각", "return"],
       ["turn", "ai", "AI 순서"], ["ai", "round", "단어 인정"],
       ["turn", "round", "사용자 단어 인정"], ["turn", "timeout", "기한 만료"], ["timeout", "round"],
-      ["round", "turn", "다음 턴", "return"], ["round", "vote", "멀티 완주"],
+      ["round", "turn", "다음 턴", "return"], ["round", "vote", "추리 완주"],
     ],
   );
 }

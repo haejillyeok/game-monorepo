@@ -52,10 +52,11 @@ class SQLRoomRepository:
     def in_transaction(self) -> bool:
         return self.session.in_transaction()
 
-    def list_active(self, after_id: str, limit: int) -> list[RoomRecord]:
-        stmt = text(ROOM + " AND id > :after ORDER BY id LIMIT :limit")
-        rows = self.session.execute(stmt, {"after": after_id, "limit": limit})
-        return [RoomRecord(*row) for row in rows]
+    def list_active_ids(self, after_id: str, limit: int) -> list[str]:
+        stmt = text("""
+            SELECT id FROM rooms WHERE deleted_at IS NULL AND id > :after ORDER BY id LIMIT :limit
+        """)
+        return list(self.session.scalars(stmt, {"after": after_id, "limit": limit}))
 
     def missing_profiles(self, room_ids: list[str]) -> set[str]:
         stmt = text(f"""

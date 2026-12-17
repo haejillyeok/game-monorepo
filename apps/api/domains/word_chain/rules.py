@@ -1,44 +1,177 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from random import sample
+from time import time
 
-from domains.games.domain import GameEvent, GamePolicy, GameRestoreError, PlayerLeft
+from domains.games.domain import (
+    GameEvent, GamePolicy, GameRestoreError, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline,
+)
+from domains.word_chain.lexicon import MAX_PLAYERS, NOUNS, ROUNDS, judge
+
+ROLES = ("쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지")
+SECONDS = 10
+MAX_ATTEMPTS = 50
+LEGACY_START = time()
+
+
+@dataclass(frozen=True)
+class SubmitWord(PlayerAction):
+    turn: int
+    word: str
 
 
 @dataclass(frozen=True)
 class WordChainState:
-    finished: bool = False
+    players: tuple[int, ...]
+    roles: tuple[str, ...]
+    scores: tuple[int, ...]
+    active: tuple[int, ...]
+    turn: int
+    next_deadline: float | None
+    words: tuple[str, ...] = ()
+    message: str = ""
+    attempts: int = 0
+    # 결과가 나온 뒤 퇴장한 사람의 순위는 남기고 현재 객실 명단만 다시 연결한다.
+    present: tuple[int, ...] = ()
 
     @property
-    def next_deadline(self) -> float | None:
-        return None
+    def finished(self) -> bool:
+        return self.next_deadline is None
 
-    def apply(self, event: GameEvent) -> "WordChainState":
+    @property
+    def seat(self) -> int:
+        return self.turn % len(self.players)
+
+    def advance(self, now: float) -> "WordChainState":
+        end = ROUNDS * len(self.players)
+        turn = self.turn + 1
+        while turn < end and self.players[turn % len(self.players)] not in self.active:
+            turn += 1
+        return replace(self, turn=turn, next_deadline=now + SECONDS if turn < end else None, attempts=0)
+
+    def apply(self, event: GameEvent | TurnDeadline) -> "WordChainState":
+        deadline = self.next_deadline
+        if deadline is None:
+            return self
+        player = self.players[self.seat]
         if isinstance(event, PlayerLeft):
-            return WordChainState(finished=len(event.remaining) == 1)
-        raise ValueError("지원하지 않는 끝말잇기 이벤트입니다.")
+            state = replace(self, active=event.remaining)
+            if len(event.remaining) == 1:
+                return replace(state, next_deadline=None, message="다른 참가자가 모두 나갔어요.")
+            return state.advance(time()) if player == event.user_id else state
+
+        if isinstance(event, TurnDeadline):
+            if event.deadline != deadline or event.now < deadline:
+                return self
+            reason, points, now = "시간 초과", -10, event.now
+        elif isinstance(event, SubmitWord):
+            if (event.user_id != player or event.turn != self.turn or event.received_at >= deadline
+                    or event.received_at < deadline - SECONDS or self.attempts >= MAX_ATTEMPTS):
+                raise InvalidAction()
+            now = event.received_at
+            reason, points = judge(event.word, self.words, deadline - now)
+        else:
+            raise ValueError("지원하지 않는 끝말잇기 이벤트입니다.")
+
+        scores = list(self.scores)
+        scores[self.seat] += points
+        message = f"{self.roles[self.seat]} / {reason} {points:+d}점"
+        state = replace(self, scores=tuple(scores), message=message, attempts=self.attempts + 1)
+        if isinstance(event, SubmitWord):
+            if points <= 0:
+                return state
+            state = replace(state, words=self.words + (event.word,))
+        return state.advance(now)
 
     def dump(self) -> dict[str, object]:
-        return {"finished": self.finished}
+        data = asdict(self)
+        del data["present"]
+        return data
 
     def view(self, user_id: int) -> dict[str, object]:
-        return {"finished": self.finished}
+        present = self.present or self.active
+        seats = [self.players.index(uid) for uid in self.active]
+        return {
+            "finished": self.finished,
+            "round": min(ROUNDS, self.turn // len(self.players) + 1),
+            "turn": self.turn,
+            "current": None if self.finished else self.active.index(self.players[self.seat]),
+            "deadline": self.next_deadline,
+            "words": list(self.words),
+            "message": self.message,
+            "players": [
+                {"role": self.roles[i], "score": self.scores[i],
+                 "member": present.index(self.players[i]) if self.players[i] in present else None,
+                 "rank": 1 + sum(self.scores[j] > self.scores[i] for j in seats)}
+                for i in seats
+            ],
+        }
 
 
 class WordChainRules:
-    """객실에서 시작하는 멀티플레이의 인원과 조기 종료 규칙."""
-
     game_type = "word_chain"
     policy = GamePolicy(
         min_players=2,
-        max_players=4,
+        max_players=MAX_PLAYERS,
         require_ready=True,
         start_requirement="손님이 한 명 이상 있어야 하며 모든 손님이 준비를 마쳐야 합니다.",
     )
 
     def start(self, members: tuple[int, ...]) -> WordChainState:
-        return WordChainState()
+        roles = tuple(sample(ROLES, len(members)))
+        return WordChainState(members, roles, (0,) * len(members), members, 0, time() + SECONDS)
 
     def restore(self, members: tuple[int, ...], data: dict[str, object]) -> WordChainState:
-        finished = data.get("finished")
-        if set(data) != {"finished"} or type(finished) is not bool or finished != (len(members) == 1):
+        if set(data) == {"finished"} and data["finished"] is (len(members) == 1):
+            deadline = None if len(members) == 1 else LEGACY_START + SECONDS
+            return WordChainState(members, ROLES[:len(members)], (0,) * len(members), members, 0, deadline)
+
+        try:
+            state = WordChainState(**{
+                key: tuple(value) if isinstance(value, list) else value for key, value in data.items()
+            })
+            valid = set(data) == set(state.dump()) and self._valid(state, members)
+        except (TypeError, IndexError) as exc:
+            raise GameRestoreError("끝말잇기 저장 형식이 잘못되었습니다.") from exc
+        if not valid:
             raise GameRestoreError("끝말잇기 상태와 참가 인원이 일치하지 않습니다.")
-        return WordChainState(finished)
+        return replace(state, present=members) if state.active != members else state
+
+    @staticmethod
+    def _valid(state: WordChainState, members: tuple[int, ...]) -> bool:
+        groups = state.players, state.active, state.roles, state.scores, state.words
+        if not all(type(group) is tuple for group in groups):
+            return False
+
+        n = len(state.players)
+        if not 1 <= n <= MAX_PLAYERS or len(set(state.players)) != n:
+            return False
+        if not all(type(uid) is int and uid > 0 for uid in (*state.players, *state.active)):
+            return False
+        if tuple(uid for uid in state.players if uid in state.active) != state.active:
+            return False
+        if tuple(uid for uid in state.active if uid in members) != members:
+            return False
+        if not state.finished and state.active != members:
+            return False
+        if not (len(state.roles) == len(set(state.roles)) == len(state.scores) == n):
+            return False
+        if not set(state.roles) <= set(ROLES) or not all(type(v) is int for v in state.scores):
+            return False
+
+        if type(state.turn) is not int or not 0 <= state.turn <= n * ROUNDS:
+            return False
+        if state.finished != (state.turn == n * ROUNDS or len(state.active) == 1):
+            return False
+        if not state.finished:
+            if state.players[state.seat] not in members:
+                return False
+            if type(state.next_deadline) not in (int, float) or not 0 < state.next_deadline < 1e11:
+                return False
+
+        return (
+            len(state.words) == len(set(state.words)) <= state.turn
+            and all(w in NOUNS for w in state.words)
+            and all(a[-1] == b[0] for a, b in zip(state.words, state.words[1:]))
+            and type(state.attempts) is int and 0 <= state.attempts <= MAX_ATTEMPTS
+            and isinstance(state.message, str) and len(state.message) <= 100
+        )

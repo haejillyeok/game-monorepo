@@ -114,3 +114,8 @@ export type RoomChanges = { name?: string; password?: string | null };
 export function configureRoom(roomId: string, changes: RoomChanges) {
   return roomsApi.configureRoomApiV1RoomsRoomIdPatch({ roomId, configureRoomRequest: changes });
 }
+
+export function submitWord(roomId: string, matchId: string, turn: number, word: string) {
+  const wordRequest = { match_id: matchId, turn, word, request_id: crypto.randomUUID() };
+  return roomsApi.submitWordApiV1RoomsRoomIdWordsPost({ roomId, wordRequest });
+}

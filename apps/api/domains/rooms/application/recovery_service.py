@@ -23,25 +23,19 @@ class RoomRecoveryService:
         after_id = ""
         while True:
             with self.rooms.transaction():
-                records = self.rooms.repository.list_active(after_id, RECOVERY_PAGE)
-                if not records:
-                    return
-                missing = self.rooms.repository.missing_profiles([record.id for record in records])
-            for record in records:
-                try:
-                    if record.id in missing:
-                        raise RoomRestoreError()
-                    room = restore_room(record, self.rooms.games)
-                except RoomRestoreError:
-                    with self.presence.lock(record.id):
-                        self.presence.quarantine(record.id)
-                    continue
+                room_ids = self.rooms.repository.list_active_ids(after_id, RECOVERY_PAGE)
 
-                with self.presence.lock(room.id):
-                    self.presence.restore_room(room.id, room.members)
-            if len(records) < RECOVERY_PAGE:
+            for room_id in room_ids:
+                # 목록을 읽은 뒤 시작, 제출, 퇴장이 먼저 저장됐을 수 있다.
+                with self.presence.lock(room_id):
+                    try:
+                        self.load_locked(room_id, require_room=True)
+                    except RoomRestoreError:
+                        self.presence.quarantine(room_id)
+
+            if len(room_ids) < RECOVERY_PAGE:
                 return
-            after_id = records[-1].id
+            after_id = room_ids[-1]
 
     def load_locked(self, room_id: str, *, require_room: bool) -> Room | None:
         with self.rooms.transaction():
@@ -52,6 +46,7 @@ class RoomRecoveryService:
             room = self.rooms.find_by_id(room_id)
         if room is not None:
             self.presence.restore_room(room_id, room.members)
+            self.presence.schedule_game(room_id, room.session)
         return room
 
     def confirm_membership_locked(
@@ -87,6 +82,8 @@ class RoomRecoveryService:
             )
         else:
             self.presence.forget(key)
+        if room is not None:
+            self.presence.schedule_game(room.id, room.session)
         if member == pending.entering:
             self.presence.notify(key[0])
             return True
@@ -114,6 +111,8 @@ class RoomRecoveryService:
             read_started = self.presence.clock()
             current = self.rooms.repository.find_by_id(room_id)
         if current is None or current.version > pending.version:
+            room = restore_room(current, self.rooms.games) if current else None
+            self.presence.schedule_game(room_id, room.session if room else None)
             self.state.clear_update(room_id)
             self.presence.notify(room_id)
         elif read_started >= pending.deadline:
