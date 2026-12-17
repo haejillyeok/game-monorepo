@@ -12,6 +12,8 @@
 
 ## 만료와 객실 변경
 
-[만료 검사](../../bootstrap/presence.py)는 1초마다 [미확인 저장 결과](0019-room-recovery.md)를 조회하고 기한이 지난 참가자를 찾는다. [RoomCoordinator](../../domains/rooms/application/coordinator.py)는 [객실 잠금](0017-top-down-locking.md) 안에서 기한을 다시 확인한 뒤 퇴장을 처리한다. 저장 충돌이나 일시적 오류가 발생하면 다음 검사에서 재시도한다.
+[객실별 태스크](0028-room-tasks.md)는 접속 기한이나 재확인 시각에 맞춰 [미확인 저장 결과](0019-room-recovery.md)를 조회하고 기한이 지난 참가자를 찾는다. [RoomCoordinator](../../domains/rooms/application/coordinator.py)는 [객실 잠금](0017-top-down-locking.md) 안에서 기한을 다시 확인한 뒤 퇴장을 처리한다. 저장 충돌이나 일시적 오류가 발생하면 다음 검사에서 재시도한다.
 
 검사 사이에 기한이 지날 수 있으므로 입장, 준비, 설정 변경, 시작 직전에도 같은 잠금 안에서 만료를 처리한다. 만료에 따른 퇴장은 별도로 저장한다. 예를 들어 마지막 손님의 기한이 지나 게임 시작이 거절돼도 퇴장은 유지된다.
+
+만료 재시도 중인 참가자가 있을 때는 [요청별 처리 기준](0032-shared-expiry-policy.md)을 따른다.

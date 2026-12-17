@@ -11,7 +11,7 @@
 | 0008 | [API 응답 구조와 오류 처리](0008-api-responses.md) | [0012 복원 오류](0012-application-services.md) |
 | 0009 | [게스트 JWT와 본인 확인](0009-guest-session.md) | [0011 사용자 ID](0011-user-identity.md), [0015 공통 인증](0015-guest-auth.md) |
 | 0011 | [사용자 ID와 게스트 생성](0011-user-identity.md) | [0012 서비스 책임](0012-application-services.md) |
-| 0012 | [의존성 조립과 계층별 책임](0012-application-services.md) | [0013 트랜잭션](0013-transaction-ownership.md) |
+| 0012 | [의존성 조립과 계층별 책임](0012-application-services.md) | [0013 트랜잭션](0013-transaction-ownership.md), [0034 서비스와 실행 정책](0034-room-services-and-scheduling.md) |
 | 0015 | [HTTP와 WebSocket의 공통 게스트 인증](0015-guest-auth.md) | [0017 커넥션 반납 시점](0017-top-down-locking.md) |
 
 ## 데이터베이스와 저장
@@ -19,25 +19,41 @@
 | 번호 | 결정 | 후속 기록 |
 | --- | --- | --- |
 | 0003 | [DB 연결과 세션 관리](0003-database-sessions.md) | [0013 트랜잭션](0013-transaction-ownership.md), [0024 D1 배치](0024-room-batch.md) |
-| 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | [0022 ERD](0022-database-erd.md) |
+| 0005 | [스키마 변경과 적용 이력 관리](0005-schema-migrations.md) | [0022 ERD](0022-database-erd.md), [0036 판 저장](0036-game-session-storage.md) |
 | 0007 | [테이블의 시간 기록과 소프트 삭제](0007-table-timestamps.md) | [0023 참가자 물리 삭제](0023-room-members.md) |
-| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | [0014 객실 변경](0014-room-presence.md), [0023 참가자 분리](0023-room-members.md) |
+| 0010 | [객실 저장과 버전 충돌](0010-room-storage.md) | [0014 객실 변경](0014-room-presence.md), [0023 참가자 분리](0023-room-members.md), [0036 판 저장](0036-game-session-storage.md) |
 | 0013 | [트랜잭션 소유권](0013-transaction-ownership.md) | [0017 잠금 순서](0017-top-down-locking.md) |
-| 0022 | [데이터베이스 ERD 관리](0022-database-erd.md) | |
+| 0022 | [데이터베이스 ERD 관리](0022-database-erd.md) | [0036 판 저장](0036-game-session-storage.md) |
 | 0023 | [객실 참가자 저장](0023-room-members.md) | [0024 일괄 저장](0024-room-batch.md) |
-| 0024 | [객실과 참가자의 일괄 저장](0024-room-batch.md) | |
+| 0024 | [객실과 참가자의 일괄 저장](0024-room-batch.md) | [0036 판 저장](0036-game-session-storage.md) |
+| 0036 | [객실과 게임 상태를 한 번에 저장한다](0036-game-session-storage.md) | [0038 이벤트 중복 방지](0038-game-state-and-events.md), [0041 판 상태 검증](0041-game-state-validation.md) |
 
 ## 로비와 객실 운영
 
 | 번호 | 결정 | 후속 기록 |
 | --- | --- | --- |
-| 0014 | [객실 연결과 접속 기한 관리](0014-room-presence.md) | [0015 인증](0015-guest-auth.md), [0017 잠금](0017-top-down-locking.md), [0020 동기화](0020-room-snapshots.md), [0025 로비](0025-lobby-list.md) |
-| 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | [0018 복구](0018-room-availability.md), [0019 저장 결과 확인](0019-room-recovery.md) |
-| 0018 | [객실 복구와 격리, 운영자 폐쇄](0018-room-availability.md) | [0025 후보 제외](0025-lobby-list.md) |
-| 0019 | [D1 응답 유실 후 객실 저장 결과 확인](0019-room-recovery.md) | [0020 변경 알림](0020-room-snapshots.md), [0024 일괄 저장](0024-room-batch.md) |
-| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | [0026 AsyncAPI](0026-asyncapi.md) |
-| 0025 | [로비 목록과 빠른 입장](0025-lobby-list.md) | |
-| 0026 | [객실 WebSocket의 AsyncAPI 명세](0026-asyncapi.md) | |
+| 0014 | [객실 연결과 접속 기한 관리](0014-room-presence.md) | [0015 인증](0015-guest-auth.md), [0017 잠금](0017-top-down-locking.md), [0020 동기화](0020-room-snapshots.md), [0025 로비](0025-lobby-list.md), [0027 백그라운드 작업](0027-background-jobs.md), [0028 객실별 태스크](0028-room-tasks.md), [0032 공통 만료 기준](0032-shared-expiry-policy.md), [0040 소켓 승인](0040-socket-approval.md) |
+| 0017 | [모든 잠금은 탑다운으로 획득한다](0017-top-down-locking.md) | [0018 복구](0018-room-availability.md), [0019 저장 결과 확인](0019-room-recovery.md), [0033 빠른 입장 복구](0033-quick-join-recovery.md) |
+| 0018 | [객실 복구와 격리, 운영자 폐쇄](0018-room-availability.md) | [0025 후보 제외](0025-lobby-list.md), [0027 백그라운드 작업](0027-background-jobs.md), [0028 객실별 태스크](0028-room-tasks.md), [0034 서비스와 실행 정책](0034-room-services-and-scheduling.md), [0041 판 상태 검증](0041-game-state-validation.md) |
+| 0019 | [D1 응답 유실 후 객실 저장 결과 확인](0019-room-recovery.md) | [0020 변경 알림](0020-room-snapshots.md), [0024 일괄 저장](0024-room-batch.md), [0028 객실별 태스크](0028-room-tasks.md), [0031 작업별 재시도](0031-room-work-retries.md), [0032 공통 만료 기준](0032-shared-expiry-policy.md), [0033 빠른 입장 복구](0033-quick-join-recovery.md) |
+| 0020 | [객실 상태 실시간 동기화](0020-room-snapshots.md) | [0026 AsyncAPI](0026-asyncapi.md), [0039 참가자별 상태](0039-player-game-view.md), [0042 요청자별 상태 생성](0042-lazy-player-views.md) |
+| 0025 | [로비 목록과 빠른 입장](0025-lobby-list.md) | [0032 공통 만료 기준](0032-shared-expiry-policy.md), [0033 빠른 입장 복구](0033-quick-join-recovery.md), [0034 서비스와 실행 정책](0034-room-services-and-scheduling.md) |
+| 0026 | [객실 WebSocket의 AsyncAPI 명세](0026-asyncapi.md) | [0039 참가자별 상태](0039-player-game-view.md) |
+| 0027 | [서버 백그라운드 작업 관리](0027-background-jobs.md) | [0028 객실별 태스크](0028-room-tasks.md) |
+| 0028 | [객실별 태스크와 접속 기한 관리](0028-room-tasks.md) | [0029 게임 진행](0029-room-game-progression.md), [0031 작업별 재시도](0031-room-work-retries.md) |
+| 0029 | [객실별 RoomTask가 게임 진행을 관리한다](0029-room-game-progression.md) | [0030 게임별 규칙 분리](0030-game-specific-rules.md) |
+| 0030 | [객실 실행과 게임별 규칙을 분리한다](0030-game-specific-rules.md) | [0035 게임 계약](0035-game-contracts.md) |
+| 0031 | [객실 작업별 기한과 미확인 퇴장 처리](0031-room-work-retries.md) | [0032 공통 만료 기준](0032-shared-expiry-policy.md), [0034 서비스와 실행 정책](0034-room-services-and-scheduling.md) |
+| 0032 | [HTTP와 객실 태스크의 만료 처리 기준을 통일한다](0032-shared-expiry-policy.md) | [0033 빠른 입장 복구](0033-quick-join-recovery.md) |
+| 0033 | [빠른 입장 재요청과 객실 복구 상태 관리](0033-quick-join-recovery.md) | [0034 서비스와 실행 정책](0034-room-services-and-scheduling.md), [0037 빠른 입장 결과](0037-quick-join-result.md) |
+| 0034 | [객실 복구와 매칭을 분리하고 작업별 실행 정책을 적용한다](0034-room-services-and-scheduling.md) | [0035 게임 계약](0035-game-contracts.md) |
+| 0035 | [게임 정책과 판 상태를 게임별 구현에 맡긴다](0035-game-contracts.md) | [0036 판 저장](0036-game-session-storage.md), [0038 이벤트 중복 방지](0038-game-state-and-events.md), [0039 참가자별 상태](0039-player-game-view.md) |
+| 0037 | [빠른 입장 성공 응답 유실에 대비한다](0037-quick-join-result.md) | [0040 소켓 승인](0040-socket-approval.md) |
+| 0038 | [게임 상태의 불변성과 판별 이벤트 중복 방지](0038-game-state-and-events.md) | [0039 참가자별 상태](0039-player-game-view.md), [0041 판 상태 검증](0041-game-state-validation.md) |
+| 0039 | [HTTP와 WebSocket에 참가자별 게임 상태를 전달한다](0039-player-game-view.md) | [0042 요청자별 상태 생성](0042-lazy-player-views.md) |
+| 0040 | [WebSocket 승인 후에만 연결을 확정한다](0040-socket-approval.md) | |
+| 0041 | [판의 처리 이력과 상태를 복구와 저장 양쪽에서 검증한다](0041-game-state-validation.md) | |
+| 0042 | [참가자 공개 정보는 요청한 사람에 대해서만 생성한다](0042-lazy-player-views.md) | |
 
 ## 통합 이력
 

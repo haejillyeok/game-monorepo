@@ -1,6 +1,6 @@
 # 0015 사용자 분기 흐름도 관리
 
-[ERD 관리 방식](../../apps/api/docs/adr/0022-database-erd.md)을 따라 [Archify 원본](../flows/flows.mjs)과 생성 스크립트를 버전 관리한다. React Flow로 전체 지도를 한 화면에 표시하고 상세도는 Archify가 검증한 배치를 사용한다. HTML과 검증 보고서는 로컬에서 생성한다. 웹과 서버를 함께 다루므로 도메인 문서 아래에 둔다.
+[ERD 관리 방식](../../apps/api/docs/adr/0022-database-erd.md)을 따라 [Archify 원본](../flows/flows.mjs)과 생성 스크립트를 버전 관리한다. React Flow로 전체 지도를 한 화면에 표시하고 상세 탭도 같은 뷰어에서 [영역별로 배치한다](../flows/detail-layouts.mjs). Archify는 검증용 원본을 생성한다. HTML과 검증 보고서는 로컬에서 생성한다. 웹과 서버를 함께 다루므로 도메인 문서 아래에 둔다.
 
 [객실 입장](0002-room-lifecycle.md), [접속과 이탈](0012-room-presence.md), [게임 진행](0003-word-validation.md)을 전체 흐름에서 상세도로 연결한다. 화살표는 사용자 행동과 규칙에 따른 전이를 나타낸다. 화면이나 API가 아직 없어도 확정된 규칙은 표시한다. 이 흐름도가 새 규칙을 정하지 않는다.
 
