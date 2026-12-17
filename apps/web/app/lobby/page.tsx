@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getGuest, type Guest } from "../../src/entities/guest";
+import { isRoomId } from "../../src/entities/room";
 import { LobbyPage } from "../../src/views/lobby";
 import { GameScreen } from "../../src/shared/ui";
 
@@ -32,5 +33,6 @@ export default function Lobby() {
     </GameScreen>
   );
 
-  return <LobbyPage guest={guest} onEnter={id => router.replace(`/rooms/${id}`)} onExpired={onExpired} />;
+  const invite = new URLSearchParams(location.search).get("invite");
+  return <LobbyPage invite={isRoomId(invite) ? invite : ""} guest={guest} onEnter={id => router.replace(`/rooms/${id}`)} onExpired={onExpired} />;
 }

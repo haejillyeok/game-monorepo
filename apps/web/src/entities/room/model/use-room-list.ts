@@ -3,8 +3,8 @@ import { ApiError } from "../../../shared/api";
 import { pageSize, searchRooms } from "../api/rooms";
 import type { RoomSummary } from "./room";
 
-export function useRoomList(onExpired: () => void) {
-  const [query, setQuery] = useState({ q: "", pages: 1 });
+export function useRoomList(onExpired: () => void, invite = "") {
+  const [query, setQuery] = useState({ q: invite, pages: 1, exact: Boolean(invite) });
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -26,12 +26,15 @@ export function useRoomList(onExpired: () => void) {
         for (let page = 0; page < query.pages; page++) {
           const items = await searchRooms(query.q, page * pageSize, signal);
           if (signal.aborted) return;
-          for (const item of items) result.set(item.id, item);
+          for (const item of items) {
+            if (!query.exact || item.id === query.q) result.set(item.id, item);
+          }
+          if (query.exact && result.size) break;
           full = items.length === pageSize;
           if (!full) break;
         }
         setRooms([...result.values()]);
-        setMore(full);
+        setMore(full && (!query.exact || !result.size));
         setFailed(false);
       } catch (error) {
         if (signal.aborted) return;
@@ -68,11 +71,11 @@ export function useRoomList(onExpired: () => void) {
 
   function search(term: string) {
     setRooms([]);
-    setQuery({ q: term.trim(), pages: 1 });
+    setQuery({ q: term.trim(), pages: 1, exact: false });
   }
 
   return {
-    rooms, loading, failed, more, q: query.q, search,
+    rooms, loading, failed, more, exact: query.exact, q: query.q, search,
     retry: () => setQuery({ ...query }),
     loadMore: () => setQuery({ ...query, pages: query.pages + 1 }),
   };

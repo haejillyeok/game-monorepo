@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { RoomPage } from "./room-page";
+
+const host = { public_id: "토끼#123456", display_name: "토끼", tag: "123456", is_host: true, ready: false };
+const guest = { public_id: "용#654321", display_name: "용", tag: "654321", is_host: false, ready: false };
+const room = { id: "r1", name: "별관", status: "waiting", members: [host, guest], game: null, is_private: true };
+
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function setup(player: typeof guest) {
+  const request = vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method !== "GET") return new Response(null, { status: 204 });
+    return Response.json({ data: url.endsWith("/me") ? player : room });
+  });
+  let socket: WebSocket | undefined;
+  vi.stubGlobal("fetch", request);
+  vi.stubGlobal("WebSocket", class {
+    constructor() { socket = this as unknown as WebSocket; }
+    close() {}
+  });
+
+  render(<RoomPage id="r1" onLeave={vi.fn()} onExpired={vi.fn()} />);
+  await waitFor(() => expect(socket?.onmessage).toBeTruthy());
+  function update(data: unknown) {
+    act(() => socket!.onmessage!(new MessageEvent("message", { data: JSON.stringify({ type: "room.snapshot", data }) })));
+  }
+  update(room);
+  await screen.findByText("나");
+  async function reconnect() {
+    const old = socket!;
+    act(() => old.onclose!(new CloseEvent("close", { code: 1000 })));
+    await waitFor(() => expect(socket).not.toBe(old));
+    update(room);
+  }
+  return { request, update, reconnect };
+}
+
+test("손님은 서버가 준비를 확인한 뒤 취소할 수 있다", async () => {
+  const { request, update } = await setup(guest);
+  expect(screen.queryByText("놀이 시작")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "준비 완료" }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1/ready",
+    expect.objectContaining({ method: "PUT", body: '{"ready":true}' })));
+  update({ ...room, name: "새 이름" });
+  expect((screen.getByRole("button", { name: "준비 완료" }) as HTMLButtonElement).disabled).toBe(true);
+  update({ ...room, members: [host, { ...guest, ready: true }] });
+  fireEvent.click(screen.getByRole("button", { name: "놀이 준비 취소" }));
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[1].body).toBe('{"ready":false}'));
+});
+
+test("방장은 모두 준비하면 시작하고 진행과 종료를 실시간으로 확인한다", async () => {
+  const { request, update } = await setup(host);
+  const start = screen.getByText("놀이 시작") as HTMLButtonElement;
+  expect(start.disabled).toBe(true);
+  update({ ...room, members: [host] });
+  expect(start.disabled).toBe(true);
+  update({ ...room, members: [host, { ...guest, ready: true }] });
+  fireEvent.click(start);
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1/start", expect.objectContaining({ method: "POST" })));
+  expect(start.disabled).toBe(true);
+  const game = { game_type: "word_chain", match_id: "m", state: { finished: false } };
+  update({ ...room, status: "playing", game });
+  expect(screen.queryByText("놀이 시작")).toBeNull();
+  expect(screen.getByText("놀이 중")).toBeTruthy();
+  update({ ...room, status: "finished", members: [host], game: { ...game, state: { finished: true } } });
+  expect(screen.getByText("놀이 종료")).toBeTruthy();
+});
+
+test("비공개 객실 이름만 바꾸면 비밀번호를 보내지 않는다", async () => {
+  const { request } = await setup(host);
+  fireEvent.click(screen.getByRole("button", { name: "객실 설정" }));
+  fireEvent.change(screen.getByLabelText("객실 이름"), { target: { value: "본관" } });
+  fireEvent.click(screen.getByText("저장"));
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1",
+    expect.objectContaining({ method: "PATCH", body: '{"name":"본관"}' })));
+});
+
+test("초대 링크에는 객실 번호만 포함한다", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await setup(guest);
+  fireEvent.click(screen.getAllByText("초대하기")[0]);
+  expect(await screen.findByText("초대 링크가 복사되었습니다.")).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(location.origin + "/?invite=r1");
+});
+
+test("설정 창을 연 뒤 다른 탭에서 비공개로 바꿔도 이름만 저장한다", async () => {
+  const { request, update } = await setup(host);
+  update({ ...room, is_private: false });
+  fireEvent.click(screen.getByRole("button", { name: "객실 설정" }));
+  fireEvent.change(screen.getByLabelText("객실 이름"), { target: { value: "본관" } });
+  update(room);
+  fireEvent.click(screen.getByText("저장"));
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[1].body).toBe('{"name":"본관"}'));
+});
+
+test("비밀번호만 해제할 때 다른 탭이 바꾼 이름을 덮어쓰지 않는다", async () => {
+  const { request, update } = await setup(host);
+  fireEvent.click(screen.getByRole("button", { name: "객실 설정" }));
+  fireEvent.click(screen.getByLabelText("비공개 객실"));
+  update({ ...room, name: "본관" });
+  fireEvent.click(screen.getByText("저장"));
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[1].body).toBe('{"password":null}'));
+});
+
+test("손님이 방장을 위임받으면 준비 버튼이 사라진다", async () => {
+  const { update } = await setup(guest);
+  update({ ...room, members: [{ ...guest, is_host: true }] });
+  expect(screen.queryByRole("button", { name: "준비 완료" })).toBeNull();
+  expect(screen.getByRole("button", { name: "객실 설정" })).toBeTruthy();
+});
+
+test("재접속 중 본인 조회가 실패하면 조작을 막고 다음 연결에서 복구한다", async () => {
+  const { request, reconnect } = await setup(guest);
+  request.mockResolvedValueOnce(Response.json({ data: room })).mockRejectedValueOnce(new Error());
+  await reconnect();
+  await screen.findByText("내 참가 정보를 확인할 수 없어요.");
+  expect(screen.queryByRole("button", { name: "준비 완료" })).toBeNull();
+  await reconnect();
+  await screen.findByRole("button", { name: "준비 완료" });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("준비 응답 후 소켓 알림이 없으면 객실을 다시 조회한다", async () => {
+  const { request } = await setup(guest);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "준비 완료" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3001); });
+    expect(request.mock.calls.filter(([url, init]) => url === "/api/v1/rooms/r1" && init.method === "GET")).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
