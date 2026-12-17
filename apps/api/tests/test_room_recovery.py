@@ -546,6 +546,7 @@ def test_recovery_page_cannot_overwrite_a_newer_turn(engine, monkeypatch):
         coordinator.set_ready(room.id, guest, True)
         coordinator.start(room.id, host)
         first = next(job for job in presence.schedule(room.id) if job.kind == "game")
+        monkeypatch.setattr("domains.word_chain.rules.time", lambda: first.game_deadline - 5)
         original_lock = presence.lock
 
         @contextmanager
@@ -566,3 +567,58 @@ def test_recovery_page_cannot_overwrite_a_newer_turn(engine, monkeypatch):
         coordinator.process_work(room.id, current)
         restored = rooms.find_by_id(room.id).session.state
         assert restored.turn == 2 and restored.scores == (5, -10)
+
+
+def test_update_recheck_quarantines_only_corrupt_room(engine, monkeypatch):
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = users.create_guest().id, users.create_guest().id
+        rooms = get_room_service(db)
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        broken, other = [coordinator.create(name, host, None).id for name in ("손상", "정상")]
+        for room_id in (broken, other):
+            coordinator.join(room_id, guest)
+            coordinator.set_ready(room_id, guest, True)
+            coordinator.start(room_id, host)
+
+        notifications = []
+        presence.attach((broken, host), lambda: notifications.append(broken))
+        with db.begin():
+            version = rooms.repository.find_by_id(broken).version
+            db.execute(text("UPDATE rooms SET version=version+1, game_state='{' WHERE id=:id"), {"id": broken})
+        presence.recovery.register_update(broken, PendingUpdate(version, presence.clock() + 20))
+        update = next(job for job in presence.schedule(broken) if job.kind == "update")
+        coordinator.process_work(broken, update)
+
+        assert presence.excluded_rooms() == {broken}
+        assert presence.get((broken, host)) is None
+        assert presence.recovery.pending_update(broken) is None
+        assert presence.schedule(broken) is None
+        assert notifications == [broken]
+
+        deadline = next(job for job in presence.schedule(other) if job.kind == "game")
+        monkeypatch.setattr("domains.rooms.application.coordinator.time", lambda: deadline.game_deadline)
+        coordinator.process_work(other, deadline)
+        assert rooms.find_by_id(other).session.state.turn == 1
+
+
+def test_transient_update_recheck_failure_remains_scheduled(engine, monkeypatch):
+    with Session(engine) as db:
+        rooms = get_room_service(db)
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        presence.recovery.register_update("room", PendingUpdate(1, presence.clock() + 20))
+        job, = presence.schedule("room")
+
+        def unavailable(room_id):
+            raise TimeoutError()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(rooms.repository, "find_by_id", unavailable)
+            with pytest.raises(TimeoutError):
+                coordinator.process_work("room", job)
+        assert not presence.is_quarantined("room")
+        assert presence.schedule("room") == (job,)
+        coordinator.process_work("room", job)
+        assert presence.schedule("room") is None

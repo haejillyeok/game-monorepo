@@ -7,11 +7,13 @@
 | 담당 | 책임 |
 | --- | --- |
 | [RoomCoordinator](../../domains/rooms/application/coordinator.py) | 객실 잠금 안에서 요청의 실행 조건과 작업의 유효성을 재검증하고 객실 변경을 조율한다. |
-| [RoomRecovery](../../domains/rooms/application/recovery.py) | 미확인 저장, 사용자별 진행 상태와 지연된 입장 결과를 관리한다. 등록과 해제에 필요한 알림도 보낸다. |
+| [RoomRecovery](../../domains/rooms/application/recovery.py) | 미확인 저장, 사용자별 진행 상태와 첫 연결 전의 입장 결과를 관리한다. 등록과 해제에 필요한 알림도 보낸다. |
 | [RoomRecoveryService](../../domains/rooms/application/recovery_service.py) | 시작 시 활성 객실을 복구한다. 요청 중에는 저장 결과를 다시 조회하고 [조회 시작 시각](0032-shared-expiry-policy.md)과 저장 버전을 기준으로 처리한다. |
 | [RoomMatchmakingService](../../domains/rooms/application/matchmaking.py) | 기존 결과의 재사용 여부, 후보 조회 순서와 페이지 이동, 충돌 재시도와 후보 제외를 담당한다. |
 
 복구 기록은 조회 메서드로 읽고 전용 메서드로 변경한다. 여러 참가자의 기록은 변경할 수 없는 시점별 목록으로 반환한다. 격리 목록과 실행 중인 태스크 목록도 내부 저장소를 노출하지 않는다.
+
+[RoomPresence](../../domains/rooms/application/presence.py)는 연결과 접속 기한을 관리한다. RoomLockRegistry는 객실별 잠금을, RoomSnapshotCache는 [공개 상태와 참가 자격](0039-player-game-view.md)을 관리한다.
 
 ## 잠금과 트랜잭션
 
@@ -28,6 +30,6 @@
 - 실행 후에도 남은 작업은 지정된 간격으로 재시도한다. 미래의 기한을 넘기지 않고, 이미 기한이 지난 작업은 간격을 두고 다시 시도한다.
 - 재시도 간격은 유한한 양수다. 첫 실행 대기 시간은 생략하거나 0 이상의 유한한 값으로 지정한다.
 
-[스케줄러 테스트](../../tests/test_room_schedule.py)는 작업 종류나 참가자 정보가 없는 객체로 순서와 기한을 검증한다. [서비스 테스트](../../tests/test_room_services.py)는 복구 기록과 알림, 결과 확인과 매칭 순서를 검증한다. 게임별 규칙과 등록은 [0030](0030-game-specific-rules.md)의 후속 구현 범위다.
+[스케줄러 테스트](../../tests/test_room_schedule.py)는 작업 종류나 참가자 정보가 없는 객체로 순서와 기한을 검증한다. [서비스 테스트](../../tests/test_room_services.py)는 복구 기록과 알림, 결과 확인과 매칭 순서를 검증한다.
 
 [후속 결정 0035](0035-game-contracts.md)에서 게임별 정책과 등록 계약을 도입했다.

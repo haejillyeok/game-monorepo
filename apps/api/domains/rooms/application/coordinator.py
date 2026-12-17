@@ -43,35 +43,46 @@ class RoomCoordinator:
             return self.presence.get(key)
 
     def process_work(self, room_id: str, work: RoomWork):
-        with self._lock(room_id):
+        self.rooms.require_no_transaction()
+        if work.kind == "game":
+            assert work.game_deadline is not None
+            with self.presence.game_events.enter(room_id, time) as received_at:
+                if received_at >= work.game_deadline:
+                    self._run_work(room_id, work)
+            return
+        self._run_work(room_id, work)
+
+    def _run_work(self, room_id: str, work: RoomWork):
+        with self.presence.lock(room_id):
             if work not in (self.presence.schedule_locked(room_id) or ()):
-                return
-            if work.kind == "update":
-                self.recovery_service.check_update_locked(room_id)
-                return
-
-            if work.kind == "game":
-                assert work.match_id and work.game_deadline is not None
-                event = TurnDeadline(work.match_id, work.game_deadline, time())
-                try:
-                    if self._apply_locked(room_id, event) is ActionResult.APPLIED:
-                        self.presence.notify(room_id)
-                except RoomWriteUncertain as exc:
-                    self.recovery_service.confirm_update_locked(room_id, exc)
-                except RoomRestoreError:
-                    self.presence.quarantine(room_id)
-                return
-
-            assert work.user_id is not None
-            key = room_id, work.user_id
-            if work.kind == "expire":
-                self._expire_locked(key)
                 return
 
             try:
-                self.recovery_service.reconcile_membership_locked(key)
+                self._run_work_locked(room_id, work)
             except RoomRestoreError:
                 self.presence.quarantine(room_id)
+
+    def _run_work_locked(self, room_id: str, work: RoomWork):
+        if work.kind == "update":
+            self.recovery_service.check_update_locked(room_id)
+            return
+
+        if work.kind == "game":
+            assert work.match_id and work.game_deadline is not None
+            event = TurnDeadline(work.match_id, work.game_deadline, time())
+            try:
+                if self._apply_locked(room_id, event) is ActionResult.APPLIED:
+                    self.presence.notify(room_id)
+            except RoomWriteUncertain as exc:
+                self.recovery_service.confirm_update_locked(room_id, exc)
+            return
+
+        assert work.user_id is not None
+        key = room_id, work.user_id
+        if work.kind == "expire":
+            self._expire_locked(key)
+        else:
+            self.recovery_service.reconcile_membership_locked(key)
 
     @contextmanager
     def _membership_change(self, key: Membership, *, entering: bool, quick: bool = False):
@@ -186,9 +197,6 @@ class RoomCoordinator:
             if self.presence.change_deferred(key) or self.presence.recovery.pending_update(room_id):
                 raise errors.RoomVersionConflictError()
 
-            if not connection.accept_chat(self.presence.clock()):
-                return "RATE_LIMITED"
-
             cached = self.presence.snapshots.get(room_id)
             if cached is None:
                 # 입퇴장 직후에는 다음 스냅샷이 만들어지기 전일 수 있다.
@@ -207,6 +215,8 @@ class RoomCoordinator:
                 raise errors.NotInRoomError()
             if status != RoomStatus.WAITING:
                 raise errors.RoomNotWaitingError()
+            if not connection.accept_chat(self.presence.clock()):
+                return "RATE_LIMITED"
 
             message = ChatMessage(public_id, mask_profanity(text))
             self.presence.broadcast_chat(room_id, members, message)
@@ -240,8 +250,12 @@ class RoomCoordinator:
             self.presence.schedule_game(room_id, room.session)
         return result
 
-    def apply_action(self, room_id: str, action: PlayerAction) -> bool:
-        return self._update(room_id, action.user_id, lambda: self._apply_locked(room_id, action))
+    def apply_action(self, room_id: str, action: PlayerAction | Callable[[float], PlayerAction]) -> bool:
+        """HTTP 입력은 대기열 등록 시각으로 생성하고 이미 접수한 이벤트는 원래 시각을 유지한다."""
+        self.rooms.require_no_transaction()
+        with self.presence.game_events.enter(room_id, time) as received_at:
+            event = action(received_at) if callable(action) else action
+            return self._update(room_id, event.user_id, lambda: self._apply_locked(room_id, event))
 
     def _try_candidate(self, room_id: str, user_id: int) -> bool:
         with self._active_room(room_id):

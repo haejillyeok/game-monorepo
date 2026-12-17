@@ -6,7 +6,7 @@
 
 [RoomTaskManager](../../bootstrap/room_tasks.py)는 객실별 태스크를 등록하고 깨우며 종료 시 회수한다. 각 RoomTask는 [실행 정책](0034-room-services-and-scheduling.md)을 적용한 RoomSchedule에서 다음 작업을 받는다.
 
-1. [RoomPresence](../../domains/rooms/application/presence.py)가 객실 잠금 안에서 접속 만료, 참가 변경 확인, 객실 변경 확인 작업을 모은다. 작업 종류, 대상 참가자와 원래 기한으로 예약을 구분한다.
+1. [RoomPresence](../../domains/rooms/application/presence.py)가 객실 잠금 안에서 접속 만료, 참가 변경 확인, 객실 변경 확인, [게임 마감](0044-word-chain.md) 작업을 모은다. 작업 종류와 기한, 대상 참가자 또는 판 ID로 예약을 구분한다.
 2. RoomTask는 각 작업의 재시도 시각을 반영해 가장 이른 작업을 선택한다. 기한이 이미 지났으면 상태 변경 알림이 도착했더라도 처리를 시도한다.
 3. [RoomCoordinator](../../domains/rooms/application/coordinator.py)가 객실 잠금을 다시 잡고 같은 예약이 남아 있는지 확인한다. 재접속, 퇴장, 격리 등으로 사라진 예약은 실행하지 않는다.
 4. 처리 후 최신 상태로 다시 계산한다. 실패한 작업은 1초 뒤에 재시도하되 다른 작업은 각자의 기한을 따른다. 예를 들어 A의 퇴장이 실패하고 50ms 뒤 B의 기한이 도래하면 B를 먼저 처리한다.

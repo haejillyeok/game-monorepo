@@ -1,9 +1,10 @@
 import logging
 from collections import deque
 from collections.abc import Callable
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic, time
 from typing import TYPE_CHECKING, Literal
 from weakref import WeakValueDictionary
@@ -94,6 +95,33 @@ class RoomLockRegistry:
             return lock
 
 
+class GameEventQueue:
+    """같은 객실의 입력과 마감 작업만 접수 순서대로 실행한다."""
+
+    def __init__(self):
+        self._guard = Lock()
+        self._last: dict[str, Event] = {}
+
+    @contextmanager
+    def enter(self, room_id: str, clock: Callable[[], float]):
+        done = Event()
+        with self._guard:
+            received_at = clock()
+            previous = self._last.get(room_id)
+            self._last[room_id] = done
+
+        # 앞선 작업이 객실 잠금과 DB 커넥션을 반환할 때까지 잠금 없이 기다린다.
+        try:
+            if previous is not None:
+                previous.wait()
+            yield received_at
+        finally:
+            with self._guard:
+                if self._last[room_id] is done:
+                    del self._last[room_id]
+                done.set()
+
+
 @dataclass
 class SnapshotEntry:
     members: tuple[int, ...]
@@ -136,6 +164,7 @@ class RoomPresence:
         self.wake = wake or (lambda _: None)
         self.restart_deadline = clock() + CONNECT_SECONDS
         self.recovery = RoomRecovery(self.wake)
+        self.game_events = GameEventQueue()
         self.snapshots = RoomSnapshotCache()
         self._rooms: dict[str, dict[int, Connection]] = {}
         self._games: dict[str, RoomWork] = {}

@@ -16,7 +16,7 @@ from bootstrap.presence import recover
 from bootstrap.rooms import get_room_service
 from bootstrap.users import get_user_service
 from domains.rooms.application.coordinator import RoomCoordinator
-from domains.rooms.application.presence import RoomPresence
+from domains.rooms.application.presence import GameEventQueue, RoomPresence
 from domains.rooms.domain.errors import RoomVersionConflictError
 from domains.rooms.domain.room import Room
 from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
@@ -69,6 +69,31 @@ def test_locks_are_per_room_and_reclaimed():
     first = ref(locks[0])
     del locks
     assert first() is None
+
+
+def test_game_events_wait_only_for_the_same_room_and_resume_after_failure():
+    queue = GameEventQueue()
+    registered = Event()
+    now = 10
+
+    def clock():
+        registered.set()
+        return now
+
+    def receive(room_id):
+        with queue.enter(room_id, clock) as received_at:
+            return received_at
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with pytest.raises(ValueError, match="판정 실패"), queue.enter("first", lambda: 9):
+            waiting = pool.submit(receive, "first")
+            assert registered.wait(2)
+            assert pool.submit(receive, "other").result(timeout=2) == 10
+            assert not waiting.done()
+            now = 11
+            raise ValueError("판정 실패")
+
+        assert waiting.result(timeout=2) == 10
 
 
 def test_quick_join_prefers_oldest_room_with_expired_member(client):

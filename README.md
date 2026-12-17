@@ -48,6 +48,7 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 - [끝말잇기 결정 기록](docs/adr/README.md)
 - [FastAPI 아키텍처 결정 기록](apps/api/docs/adr/README.md)
 - [웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)
+- [ADR과 구현 대조 결과 (2026년 12월 17일)](docs/adr-review.md)
 
 ## API와 인프라
 

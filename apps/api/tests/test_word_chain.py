@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from domains.games.domain import GameSession, InvalidAction, PlayerLeft, TurnDeadline
+from domains.games.domain import GameRestoreError, GameSession, InvalidAction, PlayerLeft, TurnDeadline
 from domains.word_chain.lexicon import can_continue
 from domains.word_chain.rules import SubmitWord, WordChainRules
 
@@ -15,9 +15,27 @@ def test_time_score(seconds, points):
     assert result.turn == 1
 
 
-def test_retries_timeouts_and_departure():
+def test_delayed_correct_word_keeps_score_and_grants_full_next_turn(monkeypatch):
+    now = 90
+    monkeypatch.setattr("domains.word_chain.rules.time", lambda: now)
+    state = WordChainRules().start((1, 2))
+    action = SubmitWord("m", 1, 95, "first", 0, "사과")
+
+    now = 110
+    following = state.apply(action)
+    assert following.scores == (5, 0)
+    assert following.next_deadline == 120
+    assert following.apply(TurnDeadline("m", 100, now)) is following
+
+    now = 119
+    result = following.apply(SubmitWord("m", 2, now, "second", 1, "과자"))
+    assert result.scores == (5, 1)
+
+
+def test_retries_timeouts_and_departure(monkeypatch):
     game = GameSession.start(WordChainRules(), (1, 2, 3))
     deadline = game.state.next_deadline
+    monkeypatch.setattr("domains.word_chain.rules.time", lambda: deadline - 5)
     action = SubmitWord(game.match_id, 1, deadline - 5, "a", 0, "기쁨")
     game = game.apply(action)
     assert game.state.scores == (0, 0, 0)
@@ -85,3 +103,49 @@ def test_only_unused_follow_up_can_keep_a_chain_open():
     # 사전에서 숍으로 시작하는 명사는 숍제 하나뿐이다.
     assert can_continue("워크숍", ())
     assert not can_continue("워크숍", ("숍제",))
+
+
+@pytest.mark.parametrize("words", [["요셉"], ["숍제", "제가", "가워", "워크숍"]])
+def test_restore_rejects_unplayable_chain(words):
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+    with pytest.raises(GameRestoreError):
+        rules.restore((1, 2), {**data, "turn": len(words), "words": words})
+
+
+def test_restore_checks_each_word_against_only_its_predecessors():
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+    state = rules.restore((1, 2), {**data, "turn": 2, "words": ["워크숍", "숍제"]})
+    assert state.words == ("워크숍", "숍제")
+
+
+@pytest.mark.parametrize("members", [(1,), (1, 2)])
+def test_legacy_game_without_word_history_still_restores(members):
+    finished = len(members) == 1
+    state = WordChainRules().restore(members, {"finished": finished})
+    assert state.finished is finished
+    assert state.words == ()
+
+
+@pytest.mark.parametrize("bad", [
+    {"players": [[1], 2]}, {"roles": ["쥐", {}]}, {"words": [[]], "turn": 1},
+    {"active": None}, {"turn": "0"}, {"present": []}, {"unexpected": 0},
+])
+def test_malformed_word_chain_data_is_a_restore_error(bad):
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+    with pytest.raises(GameRestoreError):
+        rules.restore((1, 2), {**data, **bad})
+
+
+def test_restore_propagates_validator_bug(monkeypatch):
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+
+    def broken(state, members):
+        raise TypeError("검증 코드 오류")
+
+    monkeypatch.setattr(rules, "_valid", broken)
+    with pytest.raises(TypeError, match="검증 코드 오류"):
+        rules.restore((1, 2), data)
