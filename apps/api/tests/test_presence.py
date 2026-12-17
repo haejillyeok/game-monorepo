@@ -432,3 +432,68 @@ def test_quick_join_reuses_first_success_until_socket_connects(client):
     with connect(client, first) as socket:
         initial_snapshot(socket)
         assert client.post(quick).json()["data"] == second
+
+
+def test_game_views_are_private_across_http_sockets_and_tabs(client, monkeypatch):
+    from test_game_contracts import CounterRules
+    from domains.games.registry import GameRegistry
+
+    monkeypatch.setattr("bootstrap.rooms.GAMES", GameRegistry(CounterRules()))
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host_cookie = client.cookies["guest_session"]
+    assert client.get(url).json()["data"]["game"] is None
+    with connect(client, room_id) as host:
+        initial_snapshot(host)
+        client.post("/api/v1/users")
+        guest_cookie = client.cookies["guest_session"]
+        client.post(f"{url}/join")
+        host.receive_json()
+        with connect(client, room_id) as guest, connect(client, room_id) as guest_tab:
+            initial_snapshot(guest)
+            initial_snapshot(guest_tab)
+            client.cookies.clear()
+            client.cookies.set("guest_session", host_cookie)
+            assert client.post(f"{url}/start").status_code == 204
+            east = host.receive_json()["data"]
+            west = guest.receive_json()["data"]
+            assert guest_tab.receive_json()["data"] == west
+            assert client.get(url).json()["data"] == east
+            client.cookies.clear()
+            client.cookies.set("guest_session", guest_cookie)
+            assert client.get(url).json()["data"] == west
+            assert east["game"]["match_id"] == west["game"]["match_id"]
+            assert east["game"]["state"] == {"count": 0, "seat": "east"}
+            assert west["game"]["state"] == {"count": 0, "seat": "west"}
+            assert set(west["game"]) == {"match_id", "game_type", "state"}
+            assert "private-data" not in str(east) + str(west)
+
+
+def test_guest_view_failure_only_closes_guest_socket(client, monkeypatch):
+    from test_game_contracts import CounterRules, CounterState
+    from domains.games.registry import GameRegistry
+
+    def project(state, user_id):
+        if user_id == 10000001:
+            raise ValueError("손님 정보 생성 실패")
+        return {"count": state.count}
+
+    monkeypatch.setattr("bootstrap.rooms.GAMES", GameRegistry(CounterRules()))
+    monkeypatch.setattr(CounterState, "view", project)
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    owner = client.cookies["guest_session"]
+    client.post("/api/v1/users")
+    assert client.post(f"{url}/join").status_code == 204
+    with connect(client, room_id) as guest:
+        initial_snapshot(guest)
+        client.cookies.clear()
+        client.cookies.set("guest_session", owner)
+        with connect(client, room_id) as host:
+            initial_snapshot(host)
+            assert client.post(f"{url}/start").status_code == 204
+            with pytest.raises(WebSocketDisconnect) as closed:
+                guest.receive_json()
+            assert closed.value.code == 1011
+            assert host.receive_json()["data"]["game"]["state"] == {"count": 0}
+            assert client.get(url).json()["data"]["game"]["state"] == {"count": 0}

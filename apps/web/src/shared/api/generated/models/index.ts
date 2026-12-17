@@ -100,6 +100,31 @@ export interface ErrorResponse {
 /**
  *
  * @export
+ * @interface GameView
+ */
+export interface GameView {
+    /**
+     *
+     * @type {string}
+     * @memberof GameView
+     */
+    game_type: string;
+    /**
+     *
+     * @type {string}
+     * @memberof GameView
+     */
+    match_id: string;
+    /**
+     *
+     * @type {object}
+     * @memberof GameView
+     */
+    state: object;
+}
+/**
+ *
+ * @export
  * @interface JoinRoomRequest
  */
 export interface JoinRoomRequest {
@@ -196,6 +221,12 @@ export interface RoomDetail {
      * @memberof RoomDetail
      */
     members: Array<Member>;
+    /**
+     *
+     * @type {GameView}
+     * @memberof RoomDetail
+     */
+    game: GameView | null;
 }
 
 

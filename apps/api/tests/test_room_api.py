@@ -32,7 +32,7 @@ def test_room_lifecycle(players):
     assert created.status_code == 201
     room = created.json()["data"]
     assert room == {
-        "id": room["id"], "name": "별관", "status": "waiting", "is_private": True,
+        "id": room["id"], "name": "별관", "status": "waiting", "is_private": True, "game": None,
         "members": [{**owner, "is_host": True, "ready": False}],
     }
 

@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
@@ -8,8 +9,10 @@ from weakref import WeakValueDictionary
 
 from domains.rooms.application.recovery import Membership, RoomRecovery
 from domains.rooms.application.scheduling import SchedulePolicy
+from domains.rooms.domain.errors import NotInRoomError
 
 if TYPE_CHECKING:
+    from domains.games.domain import GameSession
     from domains.rooms.application.query import RoomDetail
 
 logger = logging.getLogger(__name__)
@@ -56,6 +59,40 @@ class RoomLockRegistry:
             return lock
 
 
+@dataclass
+class SnapshotEntry:
+    members: tuple[int, ...]
+    detail: "RoomDetail"
+    session: "GameSession | None"
+    _views: dict[int, "RoomDetail"] = field(default_factory=dict, init=False)
+
+    def for_member(self, user_id: int) -> "RoomDetail":
+        if user_id not in self.members:
+            raise NotInRoomError()
+        if self.session is None:
+            return deepcopy(self.detail)
+        if user_id not in self._views:
+            # 생성이 실패하면 이 참가자의 캐시만 비워 둔다.
+            self._views[user_id] = self.detail.with_game(self.session, user_id)
+        return deepcopy(self._views[user_id])
+
+
+class RoomSnapshotCache:
+    """공통 조회 결과와 요청자별 공개 상태는 객실 잠금 안에서 함께 교체한다."""
+
+    def __init__(self):
+        self._values: dict[str, SnapshotEntry] = {}
+
+    def get(self, room_id: str) -> SnapshotEntry | None:
+        return self._values.get(room_id)
+
+    def store(self, room_id: str, entry: SnapshotEntry):
+        self._values[room_id] = entry
+
+    def invalidate(self, room_id: str):
+        self._values.pop(room_id, None)
+
+
 class RoomPresence:
     """한 API 프로세스에서 객실별로 입장, 재연결, 퇴장 확정을 직렬화한다."""
 
@@ -64,7 +101,7 @@ class RoomPresence:
         self.wake = wake or (lambda _: None)
         self.restart_deadline = clock() + CONNECT_SECONDS
         self.recovery = RoomRecovery(self.wake)
-        self.snapshots: dict[str, tuple[tuple[int, ...], RoomDetail]] = {}
+        self.snapshots = RoomSnapshotCache()
         self._rooms: dict[str, dict[int, Connection]] = {}
         self._locks = RoomLockRegistry()
         self._quarantined: set[str] = set()
@@ -73,7 +110,7 @@ class RoomPresence:
         return self._locks.get(room_id)
 
     def notify(self, room_id: str):
-        self.snapshots.pop(room_id, None)
+        self.snapshots.invalidate(room_id)
         # 객실 잠금 안에서는 전송을 기다리지 않고 연결별 작업만 깨운다.
         for connection in self._rooms.get(room_id, {}).values():
             for notify in connection.sockets:
@@ -198,7 +235,7 @@ class RoomPresence:
     def attach(self, key: Membership, token: Listener):
         members = self._rooms.setdefault(key[0], {})
         current = members.setdefault(key[1], Connection())
-        self.snapshots.pop(key[0], None)
+        self.snapshots.invalidate(key[0])
         self.recovery.clear_result(key)
         current.awaiting_first_socket = False
         current.sockets.add(token)
@@ -216,7 +253,7 @@ class RoomPresence:
                 current.deadline = self.clock() + RECONNECT_SECONDS
                 self.wake(key[0])
                 if not any(member.sockets for member in self._rooms[key[0]].values()):
-                    self.snapshots.pop(key[0], None)
+                    self.snapshots.invalidate(key[0])
 
     def connected(self, key: Membership, token: Listener) -> bool:
         current = self.get(key)
