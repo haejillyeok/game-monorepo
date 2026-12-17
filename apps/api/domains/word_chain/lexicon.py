@@ -53,7 +53,7 @@ def can_continue(word: str, used: tuple[str, ...]) -> bool:
     return False
 
 
-def judge(word: str, used: tuple[str, ...], remaining: float) -> tuple[str, int]:
+def rejection(word: str, used: tuple[str, ...]) -> tuple[str, int] | None:
     if word in used:
         return "이미 사용한 단어예요", -10
     if word not in NOUNS:
@@ -62,6 +62,12 @@ def judge(word: str, used: tuple[str, ...], remaining: float) -> tuple[str, int]
         return f"‘{used[-1][-1]}’ 글자로 시작해 주세요", 0
     if not can_continue(word, used):
         return "한방 단어예요", 0
+    return None
+
+
+def judge(word: str, used: tuple[str, ...], remaining: float) -> tuple[str, int]:
+    if error := rejection(word, used):
+        return error
 
     points = 10 if remaining >= 8 else 5 if remaining >= 5 else 3 if remaining >= 3 else 1
     return word, points

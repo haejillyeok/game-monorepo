@@ -583,6 +583,32 @@ def test_chat_rate_limit_shared_across_tabs(client):
         assert send_chat(second, "다시", 7) == first.receive_json()
 
 
+@pytest.mark.parametrize("before_start", [0, 5])
+def test_chat_after_start_always_reports_room_status(client, before_start):
+    room_id = create(client)
+    url = f"{ROOMS}/{room_id}"
+    host = client.cookies["guest_session"]
+    client.post("/api/v1/users")
+    assert client.post(f"{url}/join").status_code == 204
+    assert client.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    client.cookies.clear()
+    client.cookies.set("guest_session", host)
+
+    presence = client.app_state["presence"]
+    now = presence.clock()
+    presence.clock = lambda: now
+    with connect(client, room_id) as socket:
+        initial_snapshot(socket)
+        for index in range(before_start):
+            send_chat(socket, "대기", index + 1)
+        assert client.post(f"{url}/start").status_code == 204
+        assert socket.receive_json()["data"]["status"] == "playing"
+        for request_id in range(6, 12):
+            socket.send_json({"type": "chat.send", "request_id": request_id, "text": "시작 후"})
+            assert socket.receive_json()["code"] == "ROOM_NOT_WAITING"
+        assert len(presence.get((room_id, 10000000)).chat_times) == before_start
+
+
 def test_chat_does_not_replace_pong(client, monkeypatch):
     monkeypatch.setattr("domains.rooms.presentation.socket.PING_SECONDS", 0.1)
     monkeypatch.setattr("domains.rooms.presentation.socket.PONG_TIMEOUT", 0.3)

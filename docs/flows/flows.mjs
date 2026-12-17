@@ -37,6 +37,7 @@ const [mode, waiting, turn, score, vote, ranking, departure, connection] = rules
 
 const api = "FE 미구현 / BE 구현";
 const planned = "FE 미구현 / BE 미구현";
+// 사용자 흐름도는 위에 고정한 커밋에서 사용하던 화면 경로를 참조한다.
 const gameScreen = source("apps/web/src/features/word-chain/index.tsx");
 const wordChain = source("apps/api/domains/word_chain/rules.py");
 const lexicon = source("apps/api/domains/word_chain/lexicon.py");
@@ -156,7 +157,7 @@ export const flows = [
         undefined,
         "놀이 중이거나 정원이 찬 객실은 신규 입장을 제한한다. 기존 참가자는 다시 입장하지 않고 복귀한다. 비밀번호 오류와 빠른 입장 후보 소진도 실패로 처리한다.",
       ),
-      step("wait", "join", 3, "객실 접속", "새 손님은 준비 전", implemented, [waiting, source("docs/adr/0019-chat-input.md"), source("docs/adr/0020-chat-rate.md")], undefined,
+      step("wait", "join", 3, "객실 접속", "새 손님은 준비 전", implemented, [waiting, source("docs/adr/0018-waiting-chat.md"), source("apps/api/docs/adr/0043-room-chat.md")], undefined,
         "대기 중 연결된 참가자는 같은 객실에서 채팅할 수 있다. 한 번에 300자까지, 3초에 5건까지 보낼 수 있다. 서버가 비속어를 가려 전달한다."),
       step("ready", "join", 4, "손님 준비와 취소", "손님만 변경 가능", implemented, [controls, room(174, 183)]),
       step("check", "host", 4, "방장 시작 요청", "참가자 확정 후 시작", implemented, [human, controls, room(185, 193)], undefined,
@@ -321,11 +322,9 @@ function serverFlow() {
   const gameRecord = source("apps/api/domains/rooms/application/mapper.py");
   const roomDomain = source("apps/api/domains/rooms/domain/room.py");
   const extension = source("apps/api/docs/adr/0035-game-contracts.md");
-  const quickResult = source("apps/api/docs/adr/0037-quick-join-result.md");
   const events = source("apps/api/docs/adr/0038-game-state-and-events.md");
   const approval = source("apps/api/docs/adr/0040-socket-approval.md");
   const validation = source("apps/api/docs/adr/0041-game-state-validation.md");
-  const projection = source("apps/api/docs/adr/0042-lazy-player-views.md");
   const gameView = source("apps/api/docs/adr/0039-player-game-view.md");
   const backend = "FE 해당 없음 / BE 구현";
   const future = "FE 해당 없음 / BE 미구현";
@@ -353,13 +352,13 @@ function serverFlow() {
         [actions, state, approval], undefined,
         "승인 후 같은 입장 기록이 유효하면 토큰을 등록하고 빠른 입장 결과와 기한을 해제한다. 재입장 전의 소켓은 1008로 닫는다. 다른 탭의 토큰은 유지한다."),
       step("guard", "recovery", 1, "RoomRecovery", "중복 요청과 지연 성공 확인", backend,
-        [recovery, matching, quickResult, retryPolicy, services], undefined,
+        [recovery, matching, retryPolicy, services], undefined,
         "같은 사용자의 빠른 입장이 실행 중이거나 입장 저장 결과가 미확인이면 새 후보를 조회하지 않는다. 다른 사용자의 요청은 계속 처리한다."),
       step("match", "recovery", 2, "빠른 입장 후보 조회", "오래된 객실부터 20개씩", backend,
         [matching, actions, services], undefined,
         "RoomMatchmakingService가 조회 트랜잭션을 끝낸 뒤 RoomCoordinator에 후보 하나의 입장을 요청한다. 버전 충돌은 한 번 재시도하고, 참가자 확인 중인 후보는 건너뛴다."),
       step("reuse", "recovery", 3, "기존 객실 안내", "승인 실패 시 결과 유지", backend,
-        [recovery, matching, quickResult, retryPolicy, services], undefined,
+        [recovery, matching, retryPolicy, services], undefined,
         "정상 저장, 즉시 확인, 지연 확인 모두 같은 객실을 반환한다. 원래 기한을 유지하고 첫 연결, 퇴장, 격리 또는 만료 시 결과를 정리한다."),
       step("request", "storage", 2, "HTTP 변경 요청", "입장, 준비, 설정, 시작", backend,
         [actions, policy, retryPolicy], undefined,
@@ -383,7 +382,7 @@ function serverFlow() {
         [restore, recovery, services, work, retries, policy, retryPolicy, source("apps/api/docs/adr/0019-room-recovery.md")], undefined,
         "RoomRecoveryService가 DB를 재조회하고 RoomRecovery에 확인 결과를 반영한다. 만료 퇴장 저장과 확인 조회가 모두 실패하면 해당 후보를 건너뛰고 재조회한다. 최초 20초 기한을 유지하고 1초 간격으로 확인한다. 조회 실패 시 쓰기를 보류한다. 20초 기한 이후에 시작한 조회에서 미반영이 확인되면 접속 기한을 다시 검사한다."),
       step("confirmed", "timer", 5, "요청자 상태만 생성", "성공한 결과만 캐시", backend,
-        [gameView, projection, source("apps/api/domains/rooms/application/query.py"), state, actions], undefined,
+        [gameView, source("apps/api/domains/rooms/application/query.py"), state, actions], undefined,
         "DB 조회 결과는 공유하고 요청자 자격을 확인한 뒤 그 사람의 view(user_id)만 계산한다. 실패하면 해당 연결만 닫고 다른 참가자의 상태는 유지한다. 저장용 dump와 처리한 요청 ID는 전송하지 않는다."),
       step("registry", "games", 0, "GameRegistry", "등록한 구현만 허용", backend,
         [registry, validation, source("apps/api/bootstrap/games.py"), extension, events], undefined,
@@ -401,8 +400,8 @@ function serverFlow() {
         [wordChain, roomDomain, departure], undefined,
         "멀티플레이 중 사람이 한 명 남으면 조기 종료한다. 사람끼리 하는 끝말잇기의 단어 판정과 점수 계산을 구현했다. AI와 투표는 이후에 추가한다."),
       step("dispatch", "bridge", 0, "게임 이벤트 전달", "현재 판과 참가자 확인", backend,
-        [contract, actions, extension], undefined,
-        "객실 잠금 안에서 현재 판의 사용자 행동과 참가자 이탈을 처리한다. 단어 제출과 턴 마감은 같은 판의 현재 차례에만 적용한다."),
+        [contract, actions, extension, state, source("apps/api/docs/adr/0046-game-event-order.md")], undefined,
+        "같은 객실의 입력과 마감 작업을 접수 순서대로 처리한다. 앞선 입력이 끝나면 객실 잠금 안에서 판과 기한을 다시 확인한다. 마감 전에 접수한 단어는 잠금을 기다린 시간에 관계없이 접수 시각으로 판정한다."),
       step("schedule", "bridge", 4, "다음 실행 시각 결정", "기한이 없으면 예약 해제", backend,
         [gamePlan], undefined,
         "끝말잇기는 턴이나 투표의 마감, 동시 응답 퀴즈는 문제 마감을 알려 준다. 시간 제한이 없는 게임은 다음 입력을 기다린다. 게임이 종료되면 해당 판의 예약을 해제한다."),

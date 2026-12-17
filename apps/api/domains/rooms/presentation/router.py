@@ -1,5 +1,3 @@
-from time import time
-
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -59,7 +57,9 @@ class WordRequest(RoomRequest):
 def submit_word(
     room_id: str, body: WordRequest, user: CurrentUser, rooms: CoordinatorDependency,
 ) -> None:
-    action = SubmitWord(body.match_id, user.id, time(), body.request_id, body.turn, body.word)
+    def action(received_at: float) -> SubmitWord:
+        return SubmitWord(body.match_id, user.id, received_at, body.request_id, body.turn, body.word)
+
     if not rooms.apply_action(room_id, action):
         raise RoomVersionConflictError()
 

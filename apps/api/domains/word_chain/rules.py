@@ -1,11 +1,11 @@
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from random import sample
 from time import time
 
 from domains.games.domain import (
     GameEvent, GamePolicy, GameRestoreError, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline,
 )
-from domains.word_chain.lexicon import MAX_PLAYERS, NOUNS, ROUNDS, judge
+from domains.word_chain.lexicon import MAX_PLAYERS, ROUNDS, judge, rejection
 
 ROLES = ("쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지")
 SECONDS = 10
@@ -107,6 +107,9 @@ class WordChainState:
         }
 
 
+STORED_FIELDS = {field.name for field in fields(WordChainState)} - {"present"}
+
+
 class WordChainRules:
     game_type = "word_chain"
     policy = GamePolicy(
@@ -125,14 +128,13 @@ class WordChainRules:
             deadline = None if len(members) == 1 else LEGACY_START + SECONDS
             return WordChainState(members, ROLES[:len(members)], (0,) * len(members), members, 0, deadline)
 
-        try:
-            state = WordChainState(**{
-                key: tuple(value) if isinstance(value, list) else value for key, value in data.items()
-            })
-            valid = set(data) == set(state.dump()) and self._valid(state, members)
-        except (TypeError, IndexError) as exc:
-            raise GameRestoreError("끝말잇기 저장 형식이 잘못되었습니다.") from exc
-        if not valid:
+        if data.keys() != STORED_FIELDS:
+            raise GameRestoreError("끝말잇기 저장 형식이 잘못되었습니다.")
+
+        state = WordChainState(**{
+            key: tuple(value) if isinstance(value, list) else value for key, value in data.items()
+        })
+        if not self._valid(state, members):
             raise GameRestoreError("끝말잇기 상태와 참가 인원이 일치하지 않습니다.")
         return replace(state, present=members) if state.active != members else state
 
@@ -143,9 +145,11 @@ class WordChainRules:
             return False
 
         n = len(state.players)
-        if not 1 <= n <= MAX_PLAYERS or len(set(state.players)) != n:
+        if not 1 <= n <= MAX_PLAYERS:
             return False
         if not all(type(uid) is int and uid > 0 for uid in (*state.players, *state.active)):
+            return False
+        if len(set(state.players)) != n:
             return False
         if tuple(uid for uid in state.players if uid in state.active) != state.active:
             return False
@@ -153,9 +157,11 @@ class WordChainRules:
             return False
         if not state.finished and state.active != members:
             return False
+        if not all(role in ROLES for role in state.roles):
+            return False
         if not (len(state.roles) == len(set(state.roles)) == len(state.scores) == n):
             return False
-        if not set(state.roles) <= set(ROLES) or not all(type(v) is int for v in state.scores):
+        if not all(type(v) is int for v in state.scores):
             return False
 
         if type(state.turn) is not int or not 0 <= state.turn <= n * ROUNDS:
@@ -168,10 +174,13 @@ class WordChainRules:
             if type(state.next_deadline) not in (int, float) or not 0 < state.next_deadline < 1e11:
                 return False
 
-        return (
-            len(state.words) == len(set(state.words)) <= state.turn
-            and all(w in NOUNS for w in state.words)
-            and all(a[-1] == b[0] for a, b in zip(state.words, state.words[1:]))
-            and type(state.attempts) is int and 0 <= state.attempts <= MAX_ATTEMPTS
-            and isinstance(state.message, str) and len(state.message) <= 100
+        if type(state.attempts) is not int or not 0 <= state.attempts <= MAX_ATTEMPTS:
+            return False
+        if not isinstance(state.message, str) or len(state.message) > 100:
+            return False
+
+        # 각 단어를 판정할 때는 그 뒤에 나온 단어도 아직 사용할 수 있었다.
+        return len(state.words) <= state.turn and all(
+            isinstance(word, str) and rejection(word, state.words[:index]) is None
+            for index, word in enumerate(state.words)
         )

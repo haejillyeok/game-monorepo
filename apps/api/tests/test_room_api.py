@@ -1,6 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import pytest
 from fastapi.testclient import TestClient
 
+from bootstrap.presence import run_work
+from domains.rooms.application.coordinator import RoomCoordinator
 from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
 from domains.users.infrastructure.sql_repository import SQLUserRepository
 from main import app
@@ -214,3 +219,48 @@ def test_invalid_word_request_does_not_change_turn(players, change, status):
     assert state["turn"] == 0 and state["players"][0]["score"] == 0
     assert state["deadline"] == game["state"]["deadline"]
     assert host.post(f"{url}/words", json=body).status_code == 204
+
+
+@pytest.mark.parametrize(("offset", "word", "status", "score"), [
+    (-0.001, "사과", 204, 1),
+    (-0.001, "과뫄뫄", 204, -15),
+    (0, "사과", 409, -10),
+])
+def test_deadline_waits_for_received_submission(players, monkeypatch, offset, word, status, score):
+    host, guest = players
+    room_id = host.post(ROOMS, json={"name": "마감 직전"}).json()["data"]["id"]
+    url = f"{ROOMS}/{room_id}"
+    assert guest.post(f"{url}/join").status_code == 204
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert host.post(f"{url}/start").status_code == 204
+
+    presence = host.app_state["presence"]
+    deadline = next(job for job in presence.schedule(room_id) if job.kind == "game")
+    body = {"match_id": deadline.match_id, "turn": 0, "word": word, "request_id": "first"}
+    submitted, closing = Event(), Event()
+    update = RoomCoordinator._update
+
+    def clock():
+        if submitted.is_set():
+            closing.set()
+            return deadline.game_deadline
+        return deadline.game_deadline + offset
+
+    def pause_before_room_lock(self, *args, **kwargs):
+        # 입력은 접수됐지만 아직 잠금을 얻지 못한 시점에 마감 작업을 시작한다.
+        submitted.set()
+        assert closing.wait(3)
+        return update(self, *args, **kwargs)
+
+    monkeypatch.setattr("domains.rooms.application.coordinator.time", clock)
+    monkeypatch.setattr(RoomCoordinator, "_update", pause_before_room_lock)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        response = pool.submit(host.post, f"{url}/words", json=body)
+        assert submitted.wait(3)
+        run_work(presence, room_id, deadline)
+        assert response.result(timeout=3).status_code == status
+
+    state = host.get(url).json()["data"]["game"]["state"]
+    assert state["turn"] == 1
+    assert state["players"][0]["score"] == score
+    assert state["words"] == (["사과"] if score > 0 else [])
