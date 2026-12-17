@@ -1,4 +1,5 @@
-export { configureRoom, type RoomChanges, setReady, startRoom, joinRoom, quickJoin, reserveRoom } from "./api/rooms";
+export type { ChatMessage } from "../../shared/api";
+export { chatLimit, configureRoom, type RoomChanges, setReady, startRoom, joinRoom, quickJoin, reserveRoom } from "./api/rooms";
 export { isRoomId } from "./api/parse";
 export { capacity, roomAction, type RoomDetail, type RoomSummary } from "./model/room";
 export { useRoomList } from "./model/use-room-list";

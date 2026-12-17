@@ -79,7 +79,7 @@ def test_rejects_wrong_channel(specs):
         api.room_socket(http, events)
 
 
-@pytest.mark.parametrize("message", ["ping", "pong", "snapshot"])
+@pytest.mark.parametrize("message", ["ping", "pong", "snapshot", "chat", "chatSend", "chatResult"])
 def test_rejects_changed_content_type(specs, message):
     http, events = specs
     events["channels"]["room"]["messages"][message]["contentType"] = "application/octet-stream"

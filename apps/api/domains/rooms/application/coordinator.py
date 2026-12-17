@@ -4,12 +4,13 @@ from contextlib import contextmanager
 from domains.games.domain import PlayerAction
 from domains.rooms.application.mapper import RoomRestoreError
 from domains.rooms.application.matchmaking import RoomMatchmakingService
-from domains.rooms.application.presence import Connection, Membership, RoomPresence, RoomWork
+from domains.rooms.application.presence import ChatMessage, Connection, Membership, RoomListener, RoomPresence, RoomWork
 from domains.rooms.application.recovery_service import RoomRecoveryService
 from domains.rooms.application.repository import RoomWriteUncertain
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain import errors
-from domains.rooms.domain.room import KEEP_PASSWORD, Room
+from domains.rooms.domain.chat import mask_profanity
+from domains.rooms.domain.room import KEEP_PASSWORD, Room, RoomStatus
 
 
 class RoomCoordinator:
@@ -154,6 +155,41 @@ class RoomCoordinator:
             else:
                 if changed is not False:
                     self.presence.notify(room_id)
+
+    def send_chat(self, key: Membership, token: RoomListener, public_id: str, text: str) -> str:
+        room_id, user_id = key
+        with self._lock(room_id):
+            connection = self.presence.get(key)
+            if connection is None or token not in connection.sockets:
+                raise errors.NotInRoomError()
+            if self.presence.change_deferred(key) or self.presence.recovery.pending_update(room_id):
+                raise errors.RoomVersionConflictError()
+
+            if not connection.accept_chat(self.presence.clock()):
+                return "RATE_LIMITED"
+
+            cached = self.presence.snapshots.get(room_id)
+            if cached is None:
+                # 입퇴장 직후에는 다음 스냅샷이 만들어지기 전일 수 있다.
+                try:
+                    with self.rooms.transaction():
+                        room = self.rooms.find_by_id(room_id)
+                except RoomRestoreError as exc:
+                    self.presence.quarantine(room_id)
+                    raise errors.RoomNotFoundError() from exc
+                if room is None:
+                    raise errors.RoomNotFoundError()
+                members, status = room.members, room.status
+            else:
+                members, status = cached.members, cached.detail.status
+            if user_id not in members:
+                raise errors.NotInRoomError()
+            if status != RoomStatus.WAITING:
+                raise errors.RoomNotWaitingError()
+
+            message = ChatMessage(public_id, mask_profanity(text))
+            self.presence.broadcast_chat(room_id, members, message)
+            return "OK"
 
     def set_ready(self, room_id: str, user_id: int, ready: bool):
         self._update(room_id, user_id, lambda: self.rooms.set_ready(room_id, user_id, ready))

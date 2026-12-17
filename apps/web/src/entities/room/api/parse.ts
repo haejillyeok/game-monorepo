@@ -1,3 +1,4 @@
+import type { ChatMessage } from "../../../shared/api";
 import { capacity, type RoomDetail, type RoomSummary } from "../model/room";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -40,6 +41,11 @@ function detail(value: unknown): value is RoomDetail {
     && value.members.every(member => record(member) && text(member.public_id)
       && text(member.display_name) && text(member.tag)
       && typeof member.is_host === "boolean" && typeof member.ready === "boolean");
+}
+
+export function chatMessage(data: unknown): ChatMessage {
+  if (!record(data) || !text(data.public_id) || !text(data.text)) throw new Error("잘못된 객실 채팅");
+  return { public_id: data.public_id, text: data.text };
 }
 
 export function roomDetail(data: unknown, expectedId?: string): RoomDetail {

@@ -1,6 +1,6 @@
-import { roomListLimit, roomsApi, roomSocket } from "../../../shared/api";
+import { type ChatMessage, type ChatSend, roomListLimit, roomsApi, roomSocket } from "../../../shared/api";
 import type { RoomDetail } from "../model/room";
-import { isRoomId, roomDetail, roomList } from "./parse";
+import { chatMessage, isRoomId, roomDetail, roomList } from "./parse";
 
 export const pageSize = roomListLimit.default;
 
@@ -35,11 +35,38 @@ export async function joinRoom(id: string, password?: string) {
   return id;
 }
 
-export function watchRoom(id: string, update: (room: RoomDetail) => void, disconnected: (code: number) => void) {
+export const chatLimit = roomSocket.chatLimit;
+
+export function watchRoom(
+  id: string, update: (room: RoomDetail) => void, disconnected: (code: number) => void,
+  receive?: (message: ChatMessage) => void,
+) {
   const path = roomSocket.address.replace("{room_id}", encodeURIComponent(id));
   const url = new URL(path, location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
+  let sequence = 0;
+  let pending: { id: number; finish: (code: string) => void } | undefined;
+
+  function sendChat(text: string): Promise<string> {
+    if (pending || socket.readyState !== WebSocket.OPEN) return Promise.resolve("UNAVAILABLE");
+    const command: ChatSend = { type: roomSocket.chatSend, request_id: ++sequence, text };
+    return new Promise(resolve => {
+      const timer = setTimeout(() => finish("TIMEOUT"), 5000);
+      function finish(code: string) {
+        clearTimeout(timer);
+        pending = undefined;
+        resolve(code);
+      }
+      pending = { id: command.request_id, finish };
+      try {
+        socket.send(JSON.stringify(command));
+      } catch {
+        finish("UNAVAILABLE");
+      }
+    });
+  }
+
   socket.onmessage = ({ data }) => {
     if (data === roomSocket.ping) {
       socket.send(roomSocket.pong);
@@ -49,16 +76,29 @@ export function watchRoom(id: string, update: (room: RoomDetail) => void, discon
     try {
       const message = JSON.parse(data);
       if (message.type === roomSocket.snapshot) update(roomDetail(message.data, id));
+      if (message.type === roomSocket.chatResult) {
+        if (typeof message.code !== "string" || !Number.isSafeInteger(message.request_id)) {
+          throw new Error("잘못된 채팅 응답");
+        }
+        if (pending && pending.id === message.request_id) pending.finish(message.code);
+      }
+      if (message.type === roomSocket.chat) receive?.(chatMessage(message.data));
     } catch {
-      socket.close(4001, "Invalid snapshot");
+      socket.close(4001, "Invalid room event");
     }
   };
-  socket.onclose = event => disconnected(event.code);
-  return () => {
+  socket.onclose = event => {
+    pending?.finish("UNAVAILABLE");
+    disconnected(event.code);
+  };
+
+  function close() {
+    pending?.finish("UNAVAILABLE");
     socket.onclose = null;
     socket.onmessage = null;
     socket.close();
-  };
+  }
+  return { close, sendChat };
 }
 
 export function setReady(roomId: string, ready: boolean) {

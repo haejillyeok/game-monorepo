@@ -114,7 +114,7 @@ test("다른 객실의 상태를 받으면 화면에 반영하지 않고 연결�
   await tick();
   const message = { type: "room.snapshot", data: { ...room, id: "room-2" } };
   act(() => sockets[0].onmessage?.({ data: JSON.stringify(message) }));
-  expect(sockets[0].close).toHaveBeenCalledWith(4001, "Invalid snapshot");
+  expect(sockets[0].close).toHaveBeenCalledWith(4001, "Invalid room event");
   expect(result.current.room?.id).toBe(room.id);
 });
 
@@ -172,7 +172,7 @@ test.each([null, { ...room.game, match_id: "" }, { ...room.game, state: [] }])(
     await tick();
     const message = { type: "room.snapshot", data: { ...room, game } };
     act(() => sockets[0].onmessage?.({ data: JSON.stringify(message) }));
-    expect(sockets[0].close).toHaveBeenCalledWith(4001, "Invalid snapshot");
+    expect(sockets[0].close).toHaveBeenCalledWith(4001, "Invalid room event");
     expect(result.current.room?.game).toEqual(room.game);
   },
 );

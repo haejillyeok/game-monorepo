@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiError, RoomErrorCode } from "../../../shared/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type ChatMessage, ApiError, RoomErrorCode } from "../../../shared/api";
 import { getRoom, leaveRoom, watchRoom } from "../api/rooms";
 import type { RoomDetail } from "./room";
 
@@ -13,6 +13,8 @@ function terminal(error: unknown) {
 }
 
 export function useRoomConnection(id: string) {
+  const connection = useRef<ReturnType<typeof watchRoom> | undefined>(undefined);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [room, setRoom] = useState<RoomDetail>();
   const [state, setState] = useState<State>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -22,7 +24,11 @@ export function useRoomConnection(id: string) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let close: (() => void) | undefined;
+    function disconnect() {
+      connection.current?.close();
+      connection.current = undefined;
+    }
+
     let timer: ReturnType<typeof setTimeout>;
     let retries = 0;
     let consecutiveServerErrors = 0;
@@ -31,8 +37,7 @@ export function useRoomConnection(id: string) {
     function retry(code: number) {
       if (signal.aborted) return;
       clearTimeout(timer);
-      close?.();
-      close = undefined;
+      disconnect();
       consecutiveServerErrors = code === 1011 ? consecutiveServerErrors + 1 : 0;
       const delay = delays[retries];
       if (delay === undefined || Date.now() - since + delay >= 9500 || consecutiveServerErrors > 2) {
@@ -49,7 +54,8 @@ export function useRoomConnection(id: string) {
         const current = await getRoom(id, AbortSignal.any([signal, AbortSignal.timeout(2200)]));
         if (signal.aborted) return;
         setRoom(current);
-        close = watchRoom(id, snapshot => {
+        setMessages([]);
+        connection.current = watchRoom(id, snapshot => {
           clearTimeout(timer);
           retries = 0;
           consecutiveServerErrors = 0;
@@ -58,7 +64,7 @@ export function useRoomConnection(id: string) {
         }, code => {
           if (retries === 0) since = Date.now();
           retry(code);
-        });
+        }, message => setMessages(history => [...history.slice(-99), message]));
         timer = setTimeout(() => retry(1006), 3000);
       } catch (cause) {
         if (signal.aborted) return;
@@ -73,7 +79,7 @@ export function useRoomConnection(id: string) {
     return () => {
       controller.abort();
       clearTimeout(timer);
-      close?.();
+      disconnect();
     };
   }, [id, attempt]);
 
@@ -93,5 +99,9 @@ export function useRoomConnection(id: string) {
   }
 
   const reconnect = useCallback(() => setAttempt(n => n + 1), []);
-  return { room, state, error, leaving, leave, reconnect };
+  function sendChat(text: string) {
+    return connection.current?.sendChat(text) ?? Promise.resolve("UNAVAILABLE");
+  }
+
+  return { room, messages, sendChat, state, error, leaving, leave, reconnect };
 }

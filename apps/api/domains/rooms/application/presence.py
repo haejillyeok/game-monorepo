@@ -1,4 +1,5 @@
 import logging
+from collections import deque
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -19,7 +20,30 @@ logger = logging.getLogger(__name__)
 CONNECT_SECONDS = 20
 RECONNECT_SECONDS = 10
 RETRY_SECONDS = 1
+CHAT_WINDOW_SECONDS = 3
+CHAT_LIMIT = 5
 type Listener = Callable[[], None]
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    public_id: str
+    text: str
+
+
+class RoomListener:
+    def __init__(self, notify: Listener):
+        self.notify = notify
+        self.messages: deque[ChatMessage] = deque(maxlen=64)
+        self.snapshot_due = True
+
+    def __call__(self):
+        self.snapshot_due = True
+        self.notify()
+
+    def enqueue(self, message: ChatMessage):
+        self.messages.append(message)
+        self.notify()
 
 
 @dataclass(frozen=True)
@@ -38,6 +62,15 @@ class Connection:
     deadline: float | None = None
     retry_at: float | None = None
     awaiting_first_socket: bool = True
+    chat_times: deque[float] = field(default_factory=deque)
+
+    def accept_chat(self, now: float) -> bool:
+        while self.chat_times and self.chat_times[0] <= now - CHAT_WINDOW_SECONDS:
+            self.chat_times.popleft()
+        if len(self.chat_times) >= CHAT_LIMIT:
+            return False
+        self.chat_times.append(now)
+        return True
 
     @property
     def expiry_at(self) -> float | None:
@@ -115,6 +148,14 @@ class RoomPresence:
         for connection in self._rooms.get(room_id, {}).values():
             for notify in connection.sockets:
                 notify()
+
+    def broadcast_chat(self, room_id: str, members: tuple[int, ...], message: ChatMessage):
+        for user_id in members:
+            connection = self.get((room_id, user_id))
+            if connection:
+                for token in connection.sockets:
+                    if isinstance(token, RoomListener):
+                        token.enqueue(message)
 
     def is_quarantined(self, room_id: str) -> bool:
         return room_id in self._quarantined

@@ -140,3 +140,21 @@ def test_cancel_during_registration_removes_token_after_thread_returns(admission
     assert not presence.get(key).sockets
     assert presence.get(key).deadline is not None
     assert not presence.recovery.has_result(key)
+
+
+def test_old_socket_cannot_chat_through_new_connection(admission):
+    from bootstrap.connections import send_chat
+    from domains.rooms.domain.errors import NotInRoomError
+
+    _, presence, key, _ = admission
+
+    async def scenario():
+        async with room_connection(socket(presence, AsyncMock()), key) as first:
+            old_token, _ = first
+        async with room_connection(socket(presence, AsyncMock()), key) as second:
+            current, _ = second
+            with pytest.raises(NotInRoomError):
+                await asyncio.to_thread(send_chat, presence, key, old_token, "토끼#123456", "이전 탭")
+            assert not current.messages
+
+    asyncio.run(scenario())

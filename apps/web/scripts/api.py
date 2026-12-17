@@ -80,16 +80,22 @@ def validate_room_channel(events):
     if directions != {
         ("send", "#/channels/room/messages/ping"),
         ("send", "#/channels/room/messages/snapshot"),
+        ("send", "#/channels/room/messages/chat"),
+        ("send", "#/channels/room/messages/chatResult"),
+        ("receive", "#/channels/room/messages/chatSend"),
         ("receive", "#/channels/room/messages/pong"),
     }:
         sys.exit("객실 WebSocket 메시지의 송수신 방향과 채널을 확인하세요.")
 
-    formats = {"ping": "text/plain", "pong": "text/plain", "snapshot": "application/json"}
-    for name, content_type in formats.items():
-        if messages[name].get("contentType") != content_type:
-            sys.exit(f"객실 {name} 메시지 형식은 {content_type}이어야 합니다.")
-    if messages["snapshot"]["payload"] != {"$ref": "#/components/schemas/RoomSnapshot"}:
-        sys.exit("객실 상태 메시지의 스키마를 확인하세요.")
+    for name in ("ping", "pong"):
+        if messages[name].get("contentType") != "text/plain":
+            sys.exit(f"객실 {name} 메시지 형식은 text/plain이어야 합니다.")
+    models = {"snapshot": "RoomSnapshot", "chat": "RoomChat", "chatSend": "ChatSend", "chatResult": "ChatResult"}
+    for name, model in models.items():
+        if messages[name].get("contentType") != "application/json":
+            sys.exit(f"객실 {name} 메시지 형식은 application/json이어야 합니다.")
+        if messages[name]["payload"] != {"$ref": f"#/components/schemas/{model}"}:
+            sys.exit(f"객실 {name} 메시지의 스키마를 확인하세요.")
 
 
 def room_socket(spec, events):
@@ -109,6 +115,10 @@ def room_socket(spec, events):
         "address": channel["address"],
         "ping": messages["ping"]["payload"]["const"],
         "pong": messages["pong"]["payload"]["const"],
+        "chat": event_models["RoomChat"]["properties"]["type"]["const"],
+        "chatSend": event_models["ChatSend"]["properties"]["type"]["const"],
+        "chatResult": event_models["ChatResult"]["properties"]["type"]["const"],
+        "chatLimit": event_models["ChatSend"]["properties"]["text"]["maxLength"],
         "snapshot": event_models["RoomSnapshot"]["properties"]["type"]["const"],
     }
     values = json.dumps(constants, indent=2)

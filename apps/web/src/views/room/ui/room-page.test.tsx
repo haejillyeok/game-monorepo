@@ -22,7 +22,11 @@ async function setup(player: typeof guest) {
   });
   let socket: WebSocket | undefined;
   vi.stubGlobal("fetch", request);
+  const send = vi.fn();
   vi.stubGlobal("WebSocket", class {
+    static OPEN = 1;
+    readyState = 1;
+    send = send;
     constructor() { socket = this as unknown as WebSocket; }
     close() {}
   });
@@ -40,7 +44,14 @@ async function setup(player: typeof guest) {
     await waitFor(() => expect(socket).not.toBe(old));
     update(room);
   }
-  return { request, update, reconnect };
+  function chat(data: unknown) {
+    act(() => socket!.onmessage!(new MessageEvent("message", { data: JSON.stringify({ type: "room.chat", data }) })));
+  }
+  function result(request_id: number, code: string) {
+    const data = JSON.stringify({ type: "chat.result", request_id, code });
+    act(() => socket!.onmessage!(new MessageEvent("message", { data })));
+  }
+  return { request, update, reconnect, chat, result, send };
 }
 
 test("손님은 서버가 준비를 확인한 뒤 취소할 수 있다", async () => {
@@ -137,6 +148,77 @@ test("준비 응답 후 소켓 알림이 없으면 객실을 다시 조회한다
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3001); });
     expect(request.mock.calls.filter(([url, init]) => url === "/api/v1/rooms/r1" && init.method === "GET")).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("채팅은 수신한 본문만 표시하고 재접속하면 비운다", async () => {
+  const { request, chat, reconnect, result, send } = await setup(guest);
+  const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;
+  const button = screen.getByRole("button", { name: "전송" }) as HTMLButtonElement;
+  fireEvent.change(input, { target: { value: "  " } });
+  expect(button.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "가".repeat(301) } });
+  expect(button.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: " 안녕 " } });
+  fireEvent.click(button);
+  expect(send).toHaveBeenCalledWith(JSON.stringify({ type: "chat.send", request_id: 1, text: "안녕" }));
+  expect(request.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
+  result(2, "OK");
+  expect(input.value).toBe(" 안녕 ");
+  expect(button.disabled).toBe(true);
+  result(1, "OK");
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(screen.getByRole("log").textContent).toBe("");
+  chat({ public_id: guest.public_id, text: "안녕" });
+  chat({ public_id: host.public_id, text: "반가워" });
+  expect(screen.getByRole("log").textContent).toBe("용: 안녕토끼: 반가워");
+  await reconnect();
+  expect(screen.getByRole("log").textContent).toBe("");
+});
+
+test("전송 실패 시 작성한 메시지를 보존한다", async () => {
+  const { result } = await setup(host);
+  const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "🌇".repeat(300) } });
+  fireEvent.click(screen.getByRole("button", { name: "전송" }));
+  result(1, "RATE_LIMITED");
+  await screen.findByText("잠시 후 다시 보내 주세요.");
+  expect(input.value).toBe("🌇".repeat(300));
+});
+
+test("전송 응답과 재연결은 다음 메시지 초안을 지우지 않는다", async () => {
+  const { result, reconnect } = await setup(host);
+  const input = screen.getByRole("textbox", { name: "객실 채팅" });
+  fireEvent.change(input, { target: { value: "첫 메시지" } });
+  fireEvent.click(screen.getByRole("button", { name: "전송" }));
+  fireEvent.change(input, { target: { value: "두 번째" } });
+  result(1, "OK");
+  await waitFor(() => expect((screen.getByRole("button", { name: "전송" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "전송" }));
+  await reconnect();
+  await screen.findByText("나");
+  expect((screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement).value).toBe("두 번째");
+});
+
+test("응답 기한이 지나도 자동 재전송하지 않고 늦은 성공 응답을 무시한다", async () => {
+  const { result, send } = await setup(host);
+  const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;
+  const button = screen.getByRole("button", { name: "전송" }) as HTMLButtonElement;
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(input, { target: { value: "확인" } });
+    fireEvent.click(button);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe("확인");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    result(1, "OK");
+    expect(button.disabled).toBe(true);
+    await act(async () => result(2, "OK"));
+    expect(input.value).toBe("");
   } finally {
     vi.useRealTimers();
   }
