@@ -14,6 +14,7 @@ function terminal(error: unknown) {
 
 export function useRoomConnection(id: string) {
   const connection = useRef<ReturnType<typeof watchRoom> | undefined>(undefined);
+  const leaveRequested = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [room, setRoom] = useState<RoomDetail>();
   const [state, setState] = useState<State>("connecting");
@@ -38,6 +39,8 @@ export function useRoomConnection(id: string) {
       if (signal.aborted) return;
       clearTimeout(timer);
       disconnect();
+      if (leaveRequested.current) return;
+
       consecutiveServerErrors = code === 1011 ? consecutiveServerErrors + 1 : 0;
       const delay = delays[retries];
       if (delay === undefined || Date.now() - since + delay >= 9500 || consecutiveServerErrors > 2) {
@@ -50,9 +53,10 @@ export function useRoomConnection(id: string) {
     }
 
     async function connect() {
+      if (leaveRequested.current) return;
       try {
         const current = await getRoom(id, AbortSignal.any([signal, AbortSignal.timeout(2200)]));
-        if (signal.aborted) return;
+        if (signal.aborted || leaveRequested.current) return;
         setRoom(current);
         setMessages([]);
         connection.current = watchRoom(id, snapshot => {
@@ -67,7 +71,7 @@ export function useRoomConnection(id: string) {
         }, message => setMessages(history => [...history.slice(-99), message]));
         timer = setTimeout(() => retry(1006), 3000);
       } catch (cause) {
-        if (signal.aborted) return;
+        if (signal.aborted || leaveRequested.current) return;
         const end = terminal(cause);
         if (end) setState(end);
         else retry(1006);
@@ -84,17 +88,27 @@ export function useRoomConnection(id: string) {
   }, [id, attempt]);
 
   async function leave() {
-    if (leaving) return;
+    if (leaveRequested.current) return;
+    leaveRequested.current = true;
     setLeaving(true);
     setError("");
+
     try {
       await leaveRoom(id);
+      connection.current?.close();
       setState("left");
     } catch (cause) {
       const end = terminal(cause);
-      if (end) setState(end);
-      else setError("퇴장을 확인하지 못했어요. 다시 시도해 주세요.");
+      if (end) {
+        connection.current?.close();
+        setState(end);
+        return;
+      }
+
+      leaveRequested.current = false;
       setLeaving(false);
+      setError("퇴장을 확인하지 못했어요. 다시 시도해 주세요.");
+      if (!connection.current) reconnect();
     }
   }
 

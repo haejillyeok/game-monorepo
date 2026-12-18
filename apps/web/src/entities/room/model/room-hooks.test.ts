@@ -179,3 +179,39 @@ test.each([null, { ...room.game, match_id: "" }, { ...room.game, state: [] }])(
     expect(result.current.room?.game).toEqual(room.game);
   },
 );
+
+test("직접 퇴장하면 소켓이 먼저 닫혀도 객실을 다시 조회하지 않는다", async () => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  const leave = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(leave.promise);
+
+  act(() => {
+    void result.current.leave();
+    void result.current.leave();
+    sockets[0].onclose?.({ code: 1000 });
+  });
+  await tick();
+  expect(result.current.leaving).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+
+  leave.resolve(new Response(null, { status: 204 }));
+  await tick(5000);
+  expect(result.current.state).toBe("left");
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("소켓이 끊긴 뒤 퇴장 응답까지 유실되면 참가 여부를 확인한다", async () => {
+  const { result } = renderHook(() => useRoomConnection(room.id));
+  await tick();
+  request.mockRejectedValueOnce(new TypeError("연결 끊김"));
+
+  act(() => {
+    void result.current.leave();
+    sockets[0].onclose?.({ code: 1000 });
+  });
+  await tick();
+  expect(result.current.leaving).toBe(false);
+  expect(request).toHaveBeenLastCalledWith("/api/v1/rooms/room-1", expect.objectContaining({ method: "GET" }));
+  expect(sockets).toHaveLength(2);
+});
