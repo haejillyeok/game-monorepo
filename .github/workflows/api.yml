@@ -13,6 +13,9 @@ permissions:
   actions: read
 
 jobs:
+  resources:
+    if: github.ref == 'refs/heads/main' && !inputs.publish_only
+    uses: ./.github/workflows/infra-outputs.yml
   build:
     name: 컨테이너 이미지 빌드
     if: github.ref == 'refs/heads/main'
@@ -38,8 +41,12 @@ jobs:
           if-no-files-found: error
   deploy:
     name: API 배포
-    if: github.ref == 'refs/heads/main'
-    needs: build
+    # 초기 이미지 업로드 시점에는 아직 운영 스택이 없다.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.build.result == 'success' &&
+      (inputs.publish_only || needs.resources.result == 'success') }}
+    needs: [build, resources]
     runs-on: ubuntu-latest
     environment: prod-api
     concurrency:
@@ -66,7 +73,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          DATABASE_ID: ${{ vars.DATABASE_ID }}
+          DATABASE_ID: ${{ needs.resources.outputs.database_id }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
-          CONTAINER_ID: ${{ vars.CONTAINER_ID }}
+          CONTAINER_ID: ${{ needs.resources.outputs.container_id }}

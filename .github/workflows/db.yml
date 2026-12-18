@@ -8,6 +8,9 @@ permissions:
   actions: read
 
 jobs:
+  resources:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/infra-outputs.yml
   check:
     name: 로컬 D1 검증
     if: github.ref == 'refs/heads/main'
@@ -22,7 +25,7 @@ jobs:
   apply:
     name: 운영 D1 적용
     if: github.ref == 'refs/heads/main'
-    needs: check
+    needs: [check, resources]
     runs-on: ubuntu-latest
     environment: prod-db
     concurrency:
@@ -37,6 +40,6 @@ jobs:
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: python infra/db/migrate.py d1 remote
         env:
-          DATABASE_ID: ${{ vars.DATABASE_ID }}
+          DATABASE_ID: ${{ needs.resources.outputs.database_id }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

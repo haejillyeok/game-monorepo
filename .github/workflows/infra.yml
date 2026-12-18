@@ -7,9 +7,9 @@ permissions:
   contents: read
   actions: read
 
-env:
-  PULUMI_BACKEND_URL: s3://haejillyeok-pulumi-state?endpoint=https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com&region=auto&s3ForcePathStyle=true
-  AWS_REQUEST_CHECKSUM_CALCULATION: when_supported
+concurrency:
+  group: prod-infra
+  cancel-in-progress: false
 
 jobs:
   preview:
@@ -17,19 +17,21 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: infra-preview
+    outputs:
+      initial_image: ${{ steps.preview.outputs.initial_image }}
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v3
       - run: pnpm --dir infra/pulumi install --frozen-lockfile
       - uses: pulumi/actions@v6
         with:
-          command: preview
-          stack-name: prod
-          cloud-url: ${{ env.PULUMI_BACKEND_URL }}
-          work-dir: infra/pulumi
           pulumi-version: 3.279.0
-          plan: ${{ runner.temp }}/prod.plan
+      - name: 운영 스택 준비 및 변경 계획 생성
+        id: preview
+        run: bash infra/pulumi/ci.sh preview
         env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
@@ -39,6 +41,7 @@ jobs:
           name: prod-plan
           path: ${{ runner.temp }}/prod.plan
           if-no-files-found: error
+          overwrite: true
   apply:
     name: 인프라 적용
     if: github.ref == 'refs/heads/main'
@@ -61,13 +64,12 @@ jobs:
           path: ${{ runner.temp }}
       - uses: pulumi/actions@v6
         with:
-          command: up
-          stack-name: prod
-          cloud-url: ${{ env.PULUMI_BACKEND_URL }}
-          work-dir: infra/pulumi
           pulumi-version: 3.279.0
-          plan: ${{ runner.temp }}/prod.plan
+      - name: 승인한 계획 적용 및 배포 ID 확인
+        run: bash infra/pulumi/ci.sh apply
         env:
+          INITIAL_IMAGE: ${{ needs.preview.outputs.initial_image }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}

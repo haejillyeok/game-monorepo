@@ -12,6 +12,7 @@ if (pulumi.getStack() !== "prod") {
 const config = new pulumi.Config();
 const name = config.require("name");
 const accountId = config.require("accountId");
+export const initialImage = config.require("initialImage");
 
 const database = createDatabase(accountId, name);
 registerStateBucket(accountId);
@@ -21,7 +22,7 @@ const namespace = registerWorker(accountId, name, config);
 const application = new ContainerApplication("api", {
   account: accountId, name: name + "-gameapi", namespace,
   size: config.require("containerSize"), limit: config.requireNumber("containerLimit"),
-  initialImage: config.require("initialImage"),
+  initialImage,
 });
 
 export const databaseId = database.id;

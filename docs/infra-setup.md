@@ -20,49 +20,36 @@
 | `prod-web` | Worker 배포 | 지정 |
 | `prod-db` | D1 마이그레이션 | 지정 |
 
-`infra-preview`와 `prod-infra`에는 아래 Secrets도 등록합니다.
+`infra-preview`와 `prod-infra`에 아래 세 가지 Secret을 같은 값으로 등록합니다.
 
-| GitHub Secret | 로컬 셸 환경 변수 |
+| Secret | 값 |
 | --- | --- |
-| `R2_ACCESS_KEY_ID` | `AWS_ACCESS_KEY_ID` |
-| `R2_SECRET_ACCESS_KEY` | `AWS_SECRET_ACCESS_KEY` |
-| `PULUMI_CONFIG_PASSPHRASE` | `PULUMI_CONFIG_PASSPHRASE` (동일한 암호) |
+| `R2_ACCESS_KEY_ID` | 상태 버킷 전용 액세스 키 ID |
+| `R2_SECRET_ACCESS_KEY` | 상태 버킷 전용 비밀 액세스 키 |
+| `PULUMI_CONFIG_PASSPHRASE` | Pulumi 스택 암호화에 사용할 암호 |
 
-## 3. 초기 이미지와 Pulumi 스택
+`prod-api`에는 `D1_API_TOKEN`과 `JWT_SECRET`도 등록합니다. FastAPI가 사용하는 `D1_API_TOKEN`에는 D1 편집 권한이 필요합니다. `JWT_SECRET`은 암호 관리자에서 별도로 생성한 32자 이상의 무작위 값으로 설정합니다. 컨테이너 구성을 조회할 수 있는 운영자는 두 값도 읽을 수 있습니다.
 
-1. GitHub Actions → **API → Run workflow** → `main`, `publish_only` 선택
-2. **Review deployments → prod-api → Approve and deploy**
-3. 로컬 셸에 위 환경 변수와 `CLOUDFLARE_ACCOUNT_ID` 설정. `COMMIT_SHA`에는 업로드한 이미지의 40자리 커밋 SHA 지정
-4. 저장소 루트에서 실행
+## 3. 첫 배포
 
-```sh
-cd infra/pulumi
-export PULUMI_BACKEND_URL="s3://haejillyeok-pulumi-state?endpoint=https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com&region=auto&s3ForcePathStyle=true"
-export AWS_REQUEST_CHECKSUM_CALCULATION=when_supported
-pulumi login "$PULUMI_BACKEND_URL"
-pulumi stack init prod --secrets-provider passphrase
-pulumi config set accountId "$CLOUDFLARE_ACCOUNT_ID" --stack prod
-pulumi config set initialImage "registry.cloudflare.com/$CLOUDFLARE_ACCOUNT_ID/game-api:$COMMIT_SHA" --stack prod
-```
+GitHub Actions에서 각 워크플로의 **Run workflow**를 누르고 `main`을 선택합니다. 준비 작업이 끝나면 **Review deployments**에서 변경 범위를 확인하고 **Approve and deploy**를 누릅니다.
 
-기존 R2 스택은 초기화 단계에서 `pulumi stack select prod`로 선택합니다.
+| 순서 | 워크플로 | 설정과 결과 |
+| --- | --- | --- |
+| 1 | API | `publish_only`를 선택합니다. 운영 스택 조회 없이 이미지만 업로드합니다. 이미 업로드에 성공했다면 이 단계는 건너뜁니다. |
+| 2 | 운영 인프라 | R2에 `prod` 스택이 없으면 생성하고 변경 계획을 표시합니다. 승인하면 해당 계획을 적용하고 D1과 컨테이너 ID를 확인합니다. |
+| 3 | DB 마이그레이션 | 로컬 D1 검증 후 운영 D1에 미적용 SQL을 반영합니다. |
+| 4 | 웹 | Worker에 D1 바인딩과 컨테이너 내부 배치 경로를 배포합니다. |
+| 5 | API | `publish_only`를 해제합니다. D1 스키마를 확인하고 API 컨테이너에 이미지와 환경 변수를 적용합니다. |
 
-## 4. 첫 배포
+배포 후 운영 주소에서 로비 `/`와 API `/api/v1/health`를 확인합니다.
 
-1. [Pulumi.prod.yaml](../infra/pulumi/Pulumi.prod.yaml) 변경을 `main`에 병합
-2. Actions → **운영 인프라 → Run workflow** → `main` 선택 → 변경 계획 확인 → `prod-infra` 승인
-3. `infra/pulumi/`에서 출력값을 확인해 GitHub Variables에 등록
+## 4. 스택과 배포 ID 관리
 
-   | 명령 | 등록 위치 | 변수 |
-   | --- | --- | --- |
-   | `pulumi stack output databaseId` | 저장소 | `DATABASE_ID` |
-   | `pulumi stack output containerId` | `prod-api` 환경 | `CONTAINER_ID` |
-
-4. `prod-api` 환경 Secret에 D1 Edit 권한이 있는 `D1_API_TOKEN`과 `openssl rand -hex 32`로 생성한 별도 서명 키 `JWT_SECRET`을 등록합니다.
-5. Actions → **DB 마이그레이션** → `main` 선택 → 로컬 D1 검증 후 `prod-db` 승인
-6. Actions → **웹 → Run workflow** → `main` 선택 → `prod-web` 승인. Worker의 D1 바인딩과 컨테이너 내부 배치 경로를 먼저 배포합니다.
-7. Actions → **API → Run workflow** → `publish_only` 해제 → `prod-api` 승인. 배포 시 컨테이너 환경 변수에 D1 접속 정보와 JWT 서명 키를 설정합니다. Cloudflare에서 컨테이너 구성을 조회할 수 있는 운영자는 토큰과 서명 키도 읽을 수 있습니다.
-8. 운영 주소에서 로비 `/`와 API `/api/v1/health` 확인
+- 초기 이미지는 `main`에서 성공한 가장 최근 API 수동 실행의 커밋으로 정합니다. 기존 `game:initialImage` 설정이나 스택에 저장된 초기 이미지가 있으면 해당 값을 유지합니다.
+- 스택 생성과 설정은 [운영 인프라 워크플로](../.github/workflows/infra.yml)가 처리합니다. 로컬 Pulumi 설치나 계정 ID와 이미지 주소를 담은 설정 파일의 커밋은 필요 없습니다.
+- [운영 리소스 ID 조회](../.github/workflows/infra-outputs.yml)는 `infra-preview`에서 R2의 `prod` 스택을 읽습니다. 웹과 DB에는 `DATABASE_ID`를, API에는 `DATABASE_ID`와 `CONTAINER_ID`를 전달합니다. GitHub Variables에는 `CLOUDFLARE_ACCOUNT_ID`만 등록합니다.
+- 스택이나 ID가 없으면 배포가 중단됩니다. **운영 인프라** 적용 결과와 R2 접근 권한을 확인한 뒤 해당 워크플로를 다시 실행합니다.
 
 ## 기존 D1 점검
 
