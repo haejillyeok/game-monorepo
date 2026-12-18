@@ -1,6 +1,6 @@
 import type { Guest } from "../../../entities/guest";
-import { RoomRow, useRoomList } from "../../../entities/room";
-import { RoomDialog, useRoomAccess } from "../../../features/room-access";
+import { RoomRow } from "../../../entities/room";
+import { RoomDialog, useRoomAccess, useRoomList } from "../../../features/room-access";
 import { GameScreen, Toast } from "../../../shared/ui";
 
 type Props = { invite?: string; guest: Guest; onEnter: (id: string) => void; onExpired: () => void };
