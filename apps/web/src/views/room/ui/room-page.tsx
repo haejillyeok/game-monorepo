@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { WordChain } from "../../../features/word-chain";
 import { capacity, isWordChain } from "../../../entities/room";
-import { useRoomSession } from "../../../features/room-session";
-import { useRoomInvite } from "../../../features/room-invite";
-import { RoomChat } from "../../../features/room-chat";
+import { createChatDraft, RoomChat } from "../../../features/room-chat";
 import { RoomControls } from "../../../features/room-controls";
+import { useRoomInvite } from "../../../features/room-invite";
+import { useRoomSession } from "../../../features/room-session";
+import { WordChain } from "../../../features/word-chain";
 import { GameScreen, Toast } from "../../../shared/ui";
 
 type Props = { id: string; onLeave: () => void; onExpired: () => void };
@@ -12,8 +12,7 @@ type Props = { id: string; onLeave: () => void; onExpired: () => void };
 export function RoomPage({ id, onLeave, onExpired }: Props) {
   const { room, messages, sendChat, state, error, leaving, leave, refresh, me, unavailable } = useRoomSession(id, onLeave, onExpired);
   const { notice, setNotice, invite } = useRoomInvite(id);
-  const [draft, setDraft] = useState<{ roomId: string; owner: string; text: string }>();
-  const mine = draft?.roomId === id && draft.owner === me?.public_id;
+  const [draft] = useState(createChatDraft);
   const waiting = room?.status === "waiting";
 
   return (
@@ -40,12 +39,12 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
                   {player === me && <span className="sr-only">나 </span>}{player.display_name}
                   <small className="block text-[3.4cqw]">#{player.tag}</small>
                 </span>
-                {(player.is_host || waiting) && <span className="-rotate-10 self-end bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-2 text-[4cqw] text-white">
+                <span className="-rotate-10 self-end bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-2 text-[4cqw] text-white">
                   {player.is_host ? "객실 주인" : player.ready ? "준비 완료" : "준비 중"}
-                </span>}
+                </span>
               </li>
             ))}
-            {waiting && Array.from({ length: capacity - room.members.length }, (_, index) => (
+            {Array.from({ length: capacity - room.members.length }, (_, index) => (
               <li key={index} className="bg-white/20">
                 <button className="flex size-full items-end justify-end" onClick={invite} disabled={leaving}>
                   <span className="-rotate-10 bg-paper/90 px-2 text-[4cqw] text-wood">초대하기</span>
@@ -54,10 +53,8 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
             ))}
           </ul>}
           {waiting ? (
-            <RoomChat key={id} sendChat={sendChat} messages={messages} me={me?.public_id} disabled={leaving || !me}
-              draft={mine ? draft.text : ""}
-              edit={text => me && setDraft({ roomId: id, owner: me.public_id, text })}
-              clear={() => setDraft(current => current === draft ? undefined : current)} />
+            <RoomChat draft={draft} sendChat={sendChat} messages={messages}
+              me={me?.public_id} disabled={leaving || !me} />
           ) :
             room.game?.game_type === "word_chain" && isWordChain(room.game.state, room.members.length) &&
               <WordChain key={room.game.match_id} room={room} matchId={room.game.match_id}

@@ -217,6 +217,17 @@ test("전송 응답과 재연결은 다음 메시지 초안을 지우지 않는�
   expect((screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement).value).toBe("두 번째");
 });
 
+test("재접속 후 게스트가 달라지면 이전 사용자의 초안을 표시하지 않는다", async () => {
+  const { request, reconnect } = await setup(host);
+  fireEvent.change(screen.getByLabelText("객실 채팅"), { target: { value: "아직 안 보낸 메시지" } });
+  request.mockResolvedValueOnce(Response.json({ data: room }))
+    .mockResolvedValueOnce(Response.json({ data: guest }));
+
+  await reconnect();
+  await screen.findByRole("button", { name: "준비 완료" });
+  expect((screen.getByLabelText("객실 채팅") as HTMLInputElement).value).toBe("");
+});
+
 test("응답 기한이 지나도 자동 재전송하지 않고 늦은 성공 응답을 무시한다", async () => {
   const { result, send } = await setup(host);
   const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;
