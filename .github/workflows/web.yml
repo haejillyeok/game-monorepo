@@ -7,13 +7,16 @@ permissions:
   contents: read
   actions: read
 
-env:
-  DATABASE_ID: ${{ vars.DATABASE_ID }}
-
 jobs:
+  resources:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/infra-outputs.yml
   build:
     name: Worker 빌드
     if: github.ref == 'refs/heads/main'
+    needs: resources
+    env:
+      DATABASE_ID: ${{ needs.resources.outputs.database_id }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +41,9 @@ jobs:
   deploy:
     name: 웹 배포
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, resources]
+    env:
+      DATABASE_ID: ${{ needs.resources.outputs.database_id }}
     runs-on: ubuntu-latest
     environment: prod-web
     concurrency:
