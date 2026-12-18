@@ -17,17 +17,17 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
   const waiting = room?.status === "waiting";
 
   return (
-    <GameScreen background="/lobby/bg.png" overlay="/lobby/shade.png">
+    <GameScreen>
       <section className="relative flex min-h-full w-[91.8%] flex-col gap-[4cqw] pt-[5cqw] pb-[15cqw] font-brush text-xl">
-        <header className="flex min-h-[18cqw] items-center bg-[url('/lobby/paper.png')] bg-size-[100%_100%] pl-[3%] text-left text-wood">
+        <header className="flex min-h-[18cqw] items-center bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] pl-[3%] text-left text-wood">
           <div className="min-w-0 flex-1 py-1">
             <p className="flex items-center gap-[1cqw] font-serif text-[3.2cqw] font-semibold">
-              <img className="w-[5cqw]" src={room?.is_private ? "/lobby/lock.png" : "/lobby/open.png"} alt={room?.is_private ? "비공개" : "공개"} />
+              <img className="w-[5cqw]" src={room?.is_private ? "/lobby/lock.webp" : "/lobby/open.webp"} alt={room?.is_private ? "비공개" : "공개"} />
               <span title={id}>{id.slice(0, 8)}</span> 끝말잇기 {room && room.members.length + "/" + capacity}
             </p>
             <h1 className="break-all text-[5.3cqw] leading-tight">{room?.name ?? "객실"}</h1>
           </div>
-          <button className="min-h-11 w-[24%] bg-[url('/lobby/ink.png')] bg-size-[100%_100%] text-[6cqw] text-white"
+          <button className="min-h-11 w-[24%] bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] text-[6cqw] text-white"
             disabled={leaving} onClick={leave}>나가기</button>
         </header>
         {state === "connecting" && <p role="status">객실 연결 중</p>}
@@ -35,12 +35,12 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
           {waiting && <ul className="grid grid-cols-4 gap-[1cqw]">
             {room.members.map(player => (
               <li key={player.public_id} title={player.public_id}
-                className="flex min-h-[19cqw] flex-col justify-between bg-[url('/ui/input.png')] bg-size-[100%_100%] pt-2 text-wood">
+                className="flex min-h-[19cqw] flex-col justify-between bg-[url('/ui/input.webp')] bg-size-[100%_100%] pt-2 text-wood">
                 <span className="break-all px-1 text-[4.6cqw] leading-tight">
                   {player === me && <span className="sr-only">나 </span>}{player.display_name}
                   <small className="block text-[3.4cqw]">#{player.tag}</small>
                 </span>
-                {(player.is_host || waiting) && <span className="-rotate-10 self-end bg-[url('/lobby/ink.png')] bg-size-[100%_100%] px-2 text-[4cqw] text-white">
+                {(player.is_host || waiting) && <span className="-rotate-10 self-end bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-2 text-[4cqw] text-white">
                   {player.is_host ? "객실 주인" : player.ready ? "준비 완료" : "준비 중"}
                 </span>}
               </li>

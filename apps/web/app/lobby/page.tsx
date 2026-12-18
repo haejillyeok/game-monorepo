@@ -1,5 +1,6 @@
 "use client";
 
+import "@fontsource/nanum-brush-script";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getGuest, type Guest } from "../../src/entities/guest";
@@ -27,7 +28,7 @@ export default function Lobby() {
   }, [router]);
 
   if (!guest) return (
-    <GameScreen background="/lobby/bg.png" overlay="/lobby/shade.png">
+    <GameScreen>
       {failed ? <button className="my-auto p-6" onClick={() => location.reload()}>연결 실패. 다시 시도</button>
         : <p className="my-auto" role="status">로비 연결 중</p>}
     </GameScreen>

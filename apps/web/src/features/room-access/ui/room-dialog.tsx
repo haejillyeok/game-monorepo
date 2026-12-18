@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { GameDialog } from "../../../shared/ui";
 import { capacity, type RoomSummary } from "../../../entities/room";
+import { GameDialog, GameInput } from "../../../shared/ui";
 
-const field = "block min-w-0 w-full bg-[url('/ui/input.png')] bg-size-[100%_100%] px-3 py-2 text-wood";
 const bookingTitle = (
-  <span className="relative mx-auto block w-[71%]">
-    <img src="/ui/booking.png" width="198" height="53" alt="객실 예약" />
-    <img className="absolute top-0 left-full w-1/4" src="/ui/brush.png" width="51" height="64" alt="" />
+  <span className="relative mx-auto block w-[71%] max-w-[min(45dvh,198px)]">
+    <img src="/ui/booking.webp" width="198" height="53" alt="객실 예약" />
+    <img className="absolute top-0 left-full w-1/4" src="/ui/brush.webp" width="51" height="64" alt="" />
   </span>
 );
 
@@ -26,12 +25,12 @@ export function RoomDialog({ room, busy, error, dismiss, submit }: Props) {
 
   return (
     <GameDialog title={room ? "비공개 객실" : bookingTitle} busy={busy} dismiss={dismiss}>
-      <form className="grid grid-cols-1 gap-2 text-left font-brush text-xl"
+      <form className="grid grid-cols-1 gap-2 text-left font-brush text-xl @xs:grid-cols-2"
         onSubmit={event => { event.preventDefault(); if (valid && !busy) submit(name.trim(), locked ? password : undefined); }}>
         {room ? <p className="break-all">{room.name}</p> : (
           <label>객실 이름
-            <input required value={name} onChange={e => setName(e.target.value)} maxLength={15}
-              className={field} placeholder="문자, 숫자, 최대 15자" />
+            <GameInput required value={name} onChange={e => setName(e.target.value)} maxLength={15}
+              placeholder="문자, 숫자, 최대 15자" />
           </label>
         )}
         <div>
@@ -40,18 +39,14 @@ export function RoomDialog({ room, busy, error, dismiss, submit }: Props) {
             {!room && <label>비공개 객실 <input type="checkbox" className="accent-red-900" checked={locked}
               onChange={e => setLocked(e.target.checked)} /></label>}
           </div>
-          <input id="room-password" type="password" autoComplete="off" disabled={!locked}
+          <GameInput id="room-password" type="password" autoComplete="off" disabled={!locked}
             value={locked ? password : ""} onChange={e => setPassword(e.target.value)}
             inputMode={room ? "text" : "numeric"} maxLength={room ? undefined : 4}
-            className={field}
             placeholder={room ? "비밀번호 입력" : "숫자 네 자리"} />
         </div>
-        {!room && <>
-          <p>객실 정원 <span className={`${field} text-center`}>{capacity}명</span></p>
-          <p>놀이 종류 <span className={`${field} text-center`}>끝말잇기</span></p>
-        </>}
-        {error && <p role="alert" className="text-gold">{error}</p>}
-        <button disabled={busy || !valid} className="min-h-11 text-2xl disabled:opacity-50">
+        {!room && <p className="col-span-full text-center text-gold">끝말잇기, 최대 {capacity}명</p>}
+        {error && <p role="alert" className="col-span-full text-gold">{error}</p>}
+        <button disabled={busy || !valid} className="col-span-full min-h-11 text-2xl disabled:opacity-50">
           {busy ? "입장 중" : room ? "입장" : "예약 완료"}
         </button>
       </form>
