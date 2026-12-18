@@ -1,0 +1,36 @@
+name: 운영 리소스 ID 조회
+description: R2에 저장된 운영 스택에서 D1과 컨테이너 ID를 읽는다.
+inputs:
+  account_id:
+    description: Cloudflare 계정 ID
+    required: true
+  access_key_id:
+    description: R2 액세스 키 ID
+    required: true
+  secret_access_key:
+    description: R2 비밀 액세스 키
+    required: true
+  passphrase:
+    description: Pulumi 스택 암호
+    required: true
+outputs:
+  database_id:
+    description: 운영 D1 ID
+    value: ${{ steps.read.outputs.database_id }}
+  container_id:
+    description: 운영 컨테이너 ID
+    value: ${{ steps.read.outputs.container_id }}
+runs:
+  using: composite
+  steps:
+    - uses: pulumi/actions@v6
+      with:
+        pulumi-version: 3.279.0
+    - id: read
+      shell: bash
+      run: bash infra/pulumi/ci.sh outputs
+      env:
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.account_id }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access_key_id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret_access_key }}
+        PULUMI_CONFIG_PASSPHRASE: ${{ inputs.passphrase }}

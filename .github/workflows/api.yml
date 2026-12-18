@@ -15,7 +15,21 @@ permissions:
 jobs:
   resources:
     if: github.ref == 'refs/heads/main' && !inputs.publish_only
-    uses: ./.github/workflows/infra-outputs.yml
+    name: 운영 리소스 ID 조회
+    runs-on: ubuntu-latest
+    environment: infra-preview
+    outputs:
+      database_id: ${{ steps.ids.outputs.database_id }}
+      container_id: ${{ steps.ids.outputs.container_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/infra-outputs
+        id: ids
+        with:
+          account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          access_key_id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          secret_access_key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          passphrase: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
   build:
     name: 컨테이너 이미지 빌드
     if: github.ref == 'refs/heads/main'

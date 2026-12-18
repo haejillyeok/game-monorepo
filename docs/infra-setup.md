@@ -48,7 +48,8 @@ GitHub Actions에서 각 워크플로의 **Run workflow**를 누르고 `main`을
 
 - 초기 이미지는 `main`에서 성공한 가장 최근 API 수동 실행의 커밋으로 정합니다. 기존 `game:initialImage` 설정이나 스택에 저장된 초기 이미지가 있으면 해당 값을 유지합니다.
 - 스택 생성과 설정은 [운영 인프라 워크플로](../.github/workflows/infra.yml)가 처리합니다. 로컬 Pulumi 설치나 계정 ID와 이미지 주소를 담은 설정 파일의 커밋은 필요 없습니다.
-- [운영 리소스 ID 조회](../.github/workflows/infra-outputs.yml)는 `infra-preview`에서 R2의 `prod` 스택을 읽습니다. 웹과 DB에는 `DATABASE_ID`를, API에는 `DATABASE_ID`와 `CONTAINER_ID`를 전달합니다. GitHub Variables에는 `CLOUDFLARE_ACCOUNT_ID`만 등록합니다.
+- 각 워크플로의 [운영 리소스 ID 조회](../.github/actions/infra-outputs/action.yml) 작업은 `infra-preview` 환경에서 R2의 `prod` 스택을 읽습니다. Pulumi의 S3 호환 설정에 사용하는 `AWS_ACCESS_KEY_ID`와 `AWS_SECRET_ACCESS_KEY`에는 기존 R2 키가 전달됩니다. 별도 AWS 계정은 필요 없습니다.
+- 웹과 DB 배포에는 `DATABASE_ID`를, API 배포에는 `DATABASE_ID`와 `CONTAINER_ID`를 전달합니다. GitHub Variables에는 `CLOUDFLARE_ACCOUNT_ID`만 등록합니다.
 - 스택이나 ID가 없으면 배포가 중단됩니다. **운영 인프라** 적용 결과와 R2 접근 권한을 확인한 뒤 해당 워크플로를 다시 실행합니다.
 
 ## 기존 D1 점검
