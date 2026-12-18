@@ -1,9 +1,8 @@
 import { useState } from "react";
-import type { Guest } from "../../../entities/guest";
 import { GameButton } from "../../../shared/ui";
 import { enterLobby } from "../model/enter-lobby";
 
-type Props = { onEnter: (guest: Guest) => void };
+type Props = { onEnter: () => void };
 
 export function EnterLobbyButton({ onEnter }: Props) {
   const [status, setStatus] = useState<"idle" | "pending" | "error">("idle");
@@ -12,7 +11,8 @@ export function EnterLobbyButton({ onEnter }: Props) {
   async function enter() {
     setStatus("pending");
     try {
-      onEnter(await enterLobby());
+      await enterLobby();
+      onEnter();
     } catch {
       setStatus("error");
     }
@@ -22,7 +22,7 @@ export function EnterLobbyButton({ onEnter }: Props) {
     <>
       <GameButton onClick={enter} disabled={pending} aria-busy={pending}>
         {pending ? "입장 중" : (
-          <img src="/entry/button.png" width="90" height="22" className="w-[31.08%]" alt="바로 입장" />
+          <img src="/entry/button.webp" width="90" height="22" className="w-[31.08%]" alt="바로 입장" />
         )}
       </GameButton>
       {status === "error" && (

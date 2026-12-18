@@ -42,10 +42,9 @@ export function useRoomAccess(onEnter: (id: string) => void, onExpired: () => vo
     }
   }
 
-  function action(key: "quick" | "reserve" | "solo" | "settings") {
-    if (key === "quick") return void enter(quickJoin);
-    if (key === "reserve") return setDialog({});
-    setNotice("아직 준비 중인 기능입니다.");
+  function action(key: "quick" | "reserve") {
+    if (key === "quick") void enter(quickJoin);
+    else setDialog({});
   }
 
   function submit(name: string, password?: string) {

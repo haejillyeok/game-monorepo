@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect } from "react";
 
 export function Toast({ message, clear }: { message: string; clear: (value: string) => void }) {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { configureRoom, setReady, startRoom, type RoomChanges, type RoomDetail } from "../../entities/room";
 import { ApiError } from "../../shared/api";
-import { GameButton, GameDialog } from "../../shared/ui";
+import { GameButton, GameDialog, GameInput } from "../../shared/ui";
 
 type Props = {
   room: RoomDetail;
@@ -99,7 +99,6 @@ function Settings({ room, busy, dismiss, save, error }: SettingsProps) {
 
   const passwordValid = !locked || (room.is_private && !password) || /^\d{4}$/.test(password);
   const valid = Object.keys(changes).length > 0 && name.trim() && passwordValid;
-  const field = "block w-full bg-[url('/ui/input.png')] bg-size-[100%_100%] px-3 py-2 text-wood";
 
   return (
     <GameDialog title="객실 설정" busy={busy} dismiss={dismiss}>
@@ -107,9 +106,9 @@ function Settings({ room, busy, dismiss, save, error }: SettingsProps) {
         event.preventDefault();
         if (valid) save(changes);
       }}>
-        <label>객실 이름<input className={field} maxLength={15} value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>객실 이름<GameInput maxLength={15} value={name} onChange={e => setName(e.target.value)} /></label>
         <label><input type="checkbox" checked={locked} onChange={e => setLocked(e.target.checked)} /> 비공개 객실</label>
-        {locked && <label>비밀번호<input className={field} type="password" inputMode="numeric" maxLength={4}
+        {locked && <label>비밀번호<GameInput type="password" inputMode="numeric" maxLength={4}
           placeholder={room.is_private ? "비워 두면 기존 번호 유지" : "숫자 네 자리"}
           value={password} onChange={e => { setLocked(true); setPassword(e.target.value); }} /></label>}
         {error && <p role="alert" className="text-gold">{error}</p>}

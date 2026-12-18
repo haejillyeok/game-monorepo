@@ -1,5 +1,6 @@
 "use client";
 
+import "@fontsource/nanum-brush-script";
 import { use } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { isRoomId } from "../../../src/entities/room";

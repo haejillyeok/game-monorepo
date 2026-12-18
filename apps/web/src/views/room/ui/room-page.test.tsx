@@ -217,6 +217,17 @@ test("전송 응답과 재연결은 다음 메시지 초안을 지우지 않는�
   expect((screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement).value).toBe("두 번째");
 });
 
+test("재접속 후 게스트가 달라지면 이전 사용자의 초안을 표시하지 않는다", async () => {
+  const { request, reconnect } = await setup(host);
+  fireEvent.change(screen.getByLabelText("객실 채팅"), { target: { value: "아직 안 보낸 메시지" } });
+  request.mockResolvedValueOnce(Response.json({ data: room }))
+    .mockResolvedValueOnce(Response.json({ data: guest }));
+
+  await reconnect();
+  await screen.findByRole("button", { name: "준비 완료" });
+  expect((screen.getByLabelText("객실 채팅") as HTMLInputElement).value).toBe("");
+});
+
 test("응답 기한이 지나도 자동 재전송하지 않고 늦은 성공 응답을 무시한다", async () => {
   const { result, send } = await setup(host);
   const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;
@@ -242,8 +253,8 @@ test("응답 기한이 지나도 자동 재전송하지 않고 늦은 성공 응
 test.each([-60000, 60000])("기기 시계가 %i ms 어긋나도 서버 잔여 시간으로 제출한다", async skew => {
   const { update, request } = await setup(host);
   const serverNow = Date.now();
+  vi.useFakeTimers();
   const clock = vi.spyOn(Date, "now").mockReturnValue(serverNow + skew);
-  const perf = vi.spyOn(performance, "now").mockReturnValue(1000);
   try {
     const state = {
       finished: false, round: 1, turn: 0, deadline: serverNow / 1000 + 6, remaining_ms: 6000,
@@ -254,19 +265,21 @@ test.each([-60000, 60000])("기기 시계가 %i ms 어긋나도 서버 잔여 �
     update({ ...room, status: "playing", game });
     expect(screen.getByText("6초")).toBeTruthy();
     clock.mockReturnValue(serverNow - skew);
-    perf.mockReturnValue(3000);
-    await screen.findByText("4초");
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByText("4초")).toBeTruthy();
+    update({ ...room, status: "playing", game: { ...game, state: { ...state, remaining_ms: 5500 } } });
+    expect(screen.getByText("4초")).toBeTruthy();
     const input = screen.getByLabelText("끝말잇기 단어") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "사과" } });
     request.mockResolvedValueOnce(Response.json({}, { status: 409 }));
-    fireEvent.click(screen.getByText("제출"));
-    await screen.findByRole("alert");
+    await act(async () => { fireEvent.click(screen.getByText("제출")); });
+    expect(screen.getByRole("alert")).toBeTruthy();
     expect(input.value).toBe("사과");
-    perf.mockReturnValue(7000);
-    await screen.findByText("0초");
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(screen.getByText("0초")).toBeTruthy();
     expect((screen.getByText("제출") as HTMLButtonElement).disabled).toBe(true);
   } finally {
-    perf.mockRestore();
     clock.mockRestore();
+    vi.useRealTimers();
   }
 });

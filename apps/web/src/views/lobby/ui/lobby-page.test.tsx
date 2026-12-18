@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { QueryProvider } from "../../../shared/api/query-provider";
 import { LobbyPage } from "./lobby-page";
 
 // jsdom은 네이티브 대화상자 열기와 닫기를 지원하지 않는다.
@@ -14,7 +15,7 @@ function setup(items = [room]) {
   const request = vi.fn().mockResolvedValueOnce(Response.json({ data: items }));
   vi.stubGlobal("fetch", request);
   const onEnter = vi.fn();
-  render(<LobbyPage guest={guest} onEnter={onEnter} onExpired={vi.fn()} />);
+  render(<LobbyPage guest={guest} onEnter={onEnter} onExpired={vi.fn()} />, { wrapper: QueryProvider });
   return { request, onEnter };
 }
 
@@ -91,7 +92,7 @@ test("빠른 입장 응답에 유효한 객실 번호가 없으면 화면을 유
 test("초대받은 객실을 검색하고 비공개 입장 절차를 유지한다", async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ ...room, is_private: true }] }));
   vi.stubGlobal("fetch", request);
-  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />);
+  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />, { wrapper: QueryProvider });
   fireEvent.click(await screen.findByRole("button", { name: "동쪽 별관 입장" }));
   expect(request.mock.calls[0][0]).toContain("q=room-1");
   expect(screen.getByLabelText("비밀번호")).toBeTruthy();
@@ -100,7 +101,7 @@ test("초대받은 객실을 검색하고 비공개 입장 절차를 유지한�
 
 test("초대된 객실이 사라지면 이름이 검색된 다른 객실은 표시하지 않는다", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [{ ...room, id: "other", name: room.id }] })));
-  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />);
+  render(<LobbyPage guest={guest} invite={room.id} onEnter={vi.fn()} onExpired={vi.fn()} />, { wrapper: QueryProvider });
   await screen.findByText("초대받은 객실을 찾을 수 없어요.");
   expect(screen.queryByRole("button", { name: "room-1 입장" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "찾기" }));

@@ -1,5 +1,11 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "./theme.css";
+
+@source "./";
+@source "../src";
+@source not "../src/shared/api/generated";
+@source not "./**/*.test.tsx";
+@source not "../src/**/*.test.{ts,tsx}";
 
 @layer base {
   html, body {

@@ -1,4 +1,3 @@
-import "@fontsource/nanum-brush-script";
 import type { ReactNode } from "react";
 import "./globals.css";
 
