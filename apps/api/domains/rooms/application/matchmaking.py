@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from domains.games.domain import GameRules
+from domains.rooms.application.mapper import RoomRestoreError
 from domains.rooms.application.presence import RoomPresence
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain import errors
@@ -34,8 +35,12 @@ class RoomMatchmakingService:
             if self.presence.change_deferred(key):
                 raise errors.RoomVersionConflictError()
             if self.presence.awaiting_first_socket(key) and not self.presence.expired(key):
-                with self.rooms.transaction():
-                    room = self.rooms.find_by_id(room_id)
+                try:
+                    with self.rooms.transaction():
+                        room = self.rooms.find_by_id(room_id)
+                except RoomRestoreError:
+                    self.presence.quarantine(room_id)
+                    return False
                 if room is not None and room.game_type == game.game_type and user_id in room.members:
                     return True
                 raise errors.RoomVersionConflictError()
