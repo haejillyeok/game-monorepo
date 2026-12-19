@@ -35,6 +35,7 @@ export type WordChainState = {
   remaining_ms?: number;
   message: string;
   words: string[];
+  starting_letters?: string[];
   players: { role: string; score: number; rank: number; member: number | null }[];
 };
 
@@ -47,6 +48,10 @@ export function isWordChain(value: unknown, count: number): value is WordChainSt
       || !integer(value.turn, 0, 32) || typeof value.message !== "string"
       || !Array.isArray(value.words) || !value.words.every(text) || value.words.length > value.turn
       || !Array.isArray(value.players) || value.players.length < count || value.players.length > capacity) return false;
+
+  const letters = value.starting_letters;
+  if (letters !== undefined && (!Array.isArray(letters) || letters.length > 2
+      || !letters.every(letter => text(letter) && /^[가-힣]$/.test(letter)))) return false;
 
   const members = new Set<number>();
   for (const player of value.players) {

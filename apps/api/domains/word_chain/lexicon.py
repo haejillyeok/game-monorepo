@@ -9,10 +9,37 @@ ROUNDS = 8
 MAX_PLAYERS = 4
 
 
+INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+VOWELS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+FINALS = 28
+
+
+def starting_letters(letter: str) -> tuple[str, ...]:
+    initial, rest = divmod(ord(letter) - ord("가"), len(VOWELS) * FINALS)
+    consonant = INITIALS[initial]
+    vowel = VOWELS[rest // FINALS]
+    if consonant == "ㄹ" and vowel in "ㅏㅐㅗㅚㅜㅡ":
+        replacement = "ㄴ"
+    elif (consonant == "ㄹ" and vowel in "ㅑㅕㅖㅛㅠㅣ") or (consonant == "ㄴ" and vowel in "ㅕㅛㅠㅣ"):
+        replacement = "ㅇ"
+    else:
+        return (letter,)
+
+    # 초성만 바꿔 모음과 받침을 유지한다.
+    offset = (INITIALS.index(replacement) - initial) * len(VOWELS) * FINALS
+    return letter, chr(ord(letter) + offset)
+
+
 def _continuations():
-    starts = defaultdict(list)
+    by_initial = defaultdict(list)
     for word in NOUNS:
-        starts[word[0]].append(word)
+        by_initial[word[0]].append(word)
+
+    # 원래 글자로 시작하는 명사가 없어도 두음법칙으로 이어질 수 있다.
+    starts = {
+        last: [word for first in starting_letters(last) for word in by_initial.get(first, ())]
+        for last in {word[-1] for word in NOUNS}
+    }
 
     # 이 집합 안에서는 최대 32턴을 모두 써도 다음 단어가 남는다.
     safe = set(starts)
@@ -58,8 +85,11 @@ def rejection(word: str, used: tuple[str, ...]) -> tuple[str, int] | None:
         return "이미 사용한 단어예요", -10
     if word not in NOUNS:
         return "사전에 없는 명사예요", -5
-    if used and word[0] != used[-1][-1]:
-        return f"‘{used[-1][-1]}’ 글자로 시작해 주세요", 0
+    if used:
+        letters = starting_letters(used[-1][-1])
+        if word[0] not in letters:
+            hint = " 또는 ".join(f"‘{letter}’" for letter in letters)
+            return f"{hint} 글자로 시작해 주세요", 0
     if not can_continue(word, used):
         return "한방 단어예요", 0
     return None

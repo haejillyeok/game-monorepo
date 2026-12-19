@@ -238,7 +238,7 @@ export const flows = [
         implemented,
         [lexicon, wordChain, gameScreen],
         undefined,
-        "두 글자 이상이어야 한다. 표준국어대사전 명사 목록, 앞 단어의 마지막 글자, 게임 내 중복 여부를 확인한다.",
+        "두 글자 이상이어야 한다. 표준국어대사전 명사 목록, 앞 단어의 마지막 글자, 게임 내 중복 여부를 확인한다. 첫 글자와 한방 단어 판정에 모두 두음법칙을 적용한다.",
       ),
       step(
         "retry",

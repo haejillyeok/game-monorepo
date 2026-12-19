@@ -2,7 +2,7 @@
 
 게임 규칙은 [Notion 끝말잇기 룰북 v0.5](https://app.notion.com/p/_-375210802b3b80dbb86dedf8b4466d28)를 따른다. 객실 이용 방식은 [Figma Mobile 0.1](https://www.figma.com/design/vxKDygPS0oXuXGpIxt9Rum/hae-jil-nyeok?node-id=1900-44)의 동작 설명을 따른다. 시안의 예시 값은 규칙에 포함하지 않는다. 룰북 작성 이후 확정한 내용은 후속 기록을 따른다. 화면과 서버의 구현 여부는 [사용자 분기 흐름도](../flows/README.md)에서 확인한다.
 
-현재 적용할 모드는 [0021](0021-human-play.md)에서 확인한다. 사람끼리 대결할 때는 [턴 진행](0022-human-turns.md)과 [한방 단어 판정](0023-playable-chain.md)을 따른다. AI 관련 규칙은 해당 모드를 추가할 때 적용한다.
+현재 적용할 모드는 [0021](0021-human-play.md)에서 확인한다. 사람끼리 대결할 때는 [턴 진행](0022-human-turns.md), [한방 단어 판정](0023-playable-chain.md), [두음법칙](0025-initial-sound.md)을 따른다. AI 관련 규칙은 해당 모드를 추가할 때 적용한다.
 
 ## 채택한 결정
 
@@ -23,9 +23,10 @@
 | 0016 | [빠른 입장 재요청과 전원 만료 객실](0016-room-entry-retries.md) | [0002 객실 입장](0002-room-lifecycle.md), [0012 접속 기한](0012-room-presence.md) | |
 | 0018 | [대기 객실 채팅](0018-waiting-chat.md) | [0002 객실 입장](0002-room-lifecycle.md) | |
 | 0021 | [사람끼리 하는 끝말잇기 우선 지원](0021-human-play.md) | 플레이 모드 확장 | [0022 턴과 판정](0022-human-turns.md) |
-| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md), [0024 재대결](0024-rematch.md) |
-| 0023 | [실제로 이어갈 수 있는 단어만 인정한다](0023-playable-chain.md) | [0022 판정](0022-human-turns.md) | |
+| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md), [0024 재대결](0024-rematch.md), [0025 두음법칙](0025-initial-sound.md) |
+| 0023 | [실제로 이어갈 수 있는 단어만 인정한다](0023-playable-chain.md) | [0022 판정](0022-human-turns.md) | [0025 두음법칙](0025-initial-sound.md) |
 | 0024 | [같은 객실에서 다시 대결한다](0024-rematch.md) | [0022 판 종료](0022-human-turns.md) | |
+| 0025 | [단어 연결과 한방 단어 판정에 두음법칙을 적용한다](0025-initial-sound.md) | [0022 판정](0022-human-turns.md), [0023 한방 단어](0023-playable-chain.md) | |
 
 ## 통합 이력
 
