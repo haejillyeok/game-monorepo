@@ -98,6 +98,12 @@ test("방장은 모두 준비하면 시작하고 진행과 종료를 실시간�
   expect(screen.getByText("공동 우승")).toBeTruthy();
   expect(screen.queryByText("제출")).toBeNull();
   expect(screen.getByText("놀이 종료")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "재대결" }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/v1/rooms/r1/rematch",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ match_id: "m" }) })));
+  update(room);
+  expect(screen.queryByText("공동 우승")).toBeNull();
+  expect((screen.getByText("놀이 시작") as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("비공개 객실 이름만 바꾸면 비밀번호를 보내지 않는다", async () => {

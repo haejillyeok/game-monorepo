@@ -59,7 +59,7 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
             room.game?.game_type === "word_chain" && isWordChain(room.game.state, room.members.length) &&
               <WordChain key={room.game.match_id} room={room} matchId={room.game.match_id}
                 game={room.game.state} me={me?.public_id} disabled={leaving} />}
-          {waiting && me && <RoomControls room={room} member={me} disabled={leaving} refresh={refresh} />}
+          {(waiting || room.status === "finished") && me && <RoomControls key={room.status} room={room} member={me} disabled={leaving} refresh={refresh} />}
           {unavailable && <p role="alert">내 참가 정보를 확인할 수 없어요.</p>}
         </>}
         {(state === "offline" || (state === "online" && unavailable)) && <>

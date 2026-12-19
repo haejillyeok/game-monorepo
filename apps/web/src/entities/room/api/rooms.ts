@@ -119,3 +119,7 @@ export function submitWord(roomId: string, matchId: string, turn: number, word: 
   const wordRequest = { match_id: matchId, turn, word, request_id: crypto.randomUUID() };
   return roomsApi.submitWordApiV1RoomsRoomIdWordsPost({ roomId, wordRequest });
 }
+
+export function rematch(roomId: string, matchId: string) {
+  return roomsApi.rematchApiV1RoomsRoomIdRematchPost({ roomId, rematchRequest: { match_id: matchId } });
+}

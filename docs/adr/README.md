@@ -23,8 +23,9 @@
 | 0016 | [빠른 입장 재요청과 전원 만료 객실](0016-room-entry-retries.md) | [0002 객실 입장](0002-room-lifecycle.md), [0012 접속 기한](0012-room-presence.md) | |
 | 0018 | [대기 객실 채팅](0018-waiting-chat.md) | [0002 객실 입장](0002-room-lifecycle.md) | |
 | 0021 | [사람끼리 하는 끝말잇기 우선 지원](0021-human-play.md) | 플레이 모드 확장 | [0022 턴과 판정](0022-human-turns.md) |
-| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md) |
+| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md), [0024 재대결](0024-rematch.md) |
 | 0023 | [실제로 이어갈 수 있는 단어만 인정한다](0023-playable-chain.md) | [0022 판정](0022-human-turns.md) | |
+| 0024 | [같은 객실에서 다시 대결한다](0024-rematch.md) | [0022 판 종료](0022-human-turns.md) | |
 
 ## 통합 이력
 

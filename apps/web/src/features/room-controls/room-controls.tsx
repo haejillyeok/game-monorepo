@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { configureRoom, setReady, startRoom, type RoomChanges, type RoomDetail } from "../../entities/room";
+import { configureRoom, setReady, startRoom, rematch, type RoomChanges, type RoomDetail } from "../../entities/room";
 import { ApiError } from "../../shared/api";
 import { GameButton, GameDialog, GameInput } from "../../shared/ui";
 
@@ -14,16 +14,16 @@ export function RoomControls({ room, member, disabled, refresh }: Props) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<boolean | "start">();
+  const [pending, setPending] = useState<boolean | "transition">();
 
   const guests = room.members.filter(player => !player.is_host);
   const canStart = guests.length > 0 && guests.every(player => player.ready);
   const locked = disabled || busy || pending !== undefined;
 
-  // 놀이가 시작되면 대기 화면이 닫힌다. 상태 알림이 늦으면 객실을 다시 조회한다.
+  // 시작과 재대결은 객실 상태가 바뀌면 완료된다. 상태 알림이 늦으면 객실을 다시 조회한다.
   useEffect(() => {
     if (pending === undefined) return;
-    if (pending !== "start" && (member.is_host || member.ready === pending)) {
+    if (pending !== "transition" && (member.is_host || member.ready === pending)) {
       setPending(undefined);
       return;
     }
@@ -31,7 +31,7 @@ export function RoomControls({ room, member, disabled, refresh }: Props) {
     return () => clearTimeout(timer);
   }, [pending, member.ready, member.is_host, refresh]);
 
-  async function submit(action: () => Promise<void>, expected?: boolean | "start") {
+  async function submit(action: () => Promise<void>, expected?: boolean | "transition") {
     if (locked) return;
     setBusy(true);
     setError("");
@@ -51,6 +51,22 @@ export function RoomControls({ room, member, disabled, refresh }: Props) {
     <button className="block w-full py-2 underline" onClick={refresh}>다시 확인</button>
   </p>;
 
+  if (room.status === "finished" && room.game) {
+    const matchId = room.game.match_id;
+    return (
+      <div className="mx-auto grid w-full max-w-72 gap-2">
+        <p className="bg-black/65 py-1 text-paper">{member.is_host
+          ? "대기실로 돌아가 다시 준비해요"
+          : "객실 주인이 재대결을 열면 대기실로 돌아가요"}</p>
+        {member.is_host && <GameButton disabled={locked}
+          onClick={() => submit(() => rematch(room.id, matchId), "transition")}>
+          {locked ? "준비 중" : "재대결"}
+        </GameButton>}
+        {warning}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto grid w-full max-w-72 gap-2">
       {member.is_host ? <>
@@ -61,7 +77,7 @@ export function RoomControls({ room, member, disabled, refresh }: Props) {
         <p className="text-lg" role="status">{!guests.length ? "손님을 기다리고 있어요" :
           canStart ? "모두 준비했어요" : "손님이 모두 준비하면 시작할 수 있어요"}</p>
         <div className={canStart ? "" : "opacity-50"}>
-          <GameButton disabled={locked || !canStart} onClick={() => submit(() => startRoom(room.id), "start")}>놀이 시작</GameButton>
+          <GameButton disabled={locked || !canStart} onClick={() => submit(() => startRoom(room.id), "transition")}>놀이 시작</GameButton>
         </div>
         {editing && <Settings room={room} busy={locked} dismiss={() => {
           setEditing(false);

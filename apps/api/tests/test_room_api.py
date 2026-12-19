@@ -200,8 +200,25 @@ def test_word_chain_full_match(players):
     assert [p["rank"] for p in state["players"]] == [1, 1]
     assert len({p["role"] for p in state["players"]}) == 2
     assert all(p["score"] == 80 for p in state["players"])
+    rematch = {"match_id": game["match_id"]}
+    assert guest.post(f"{url}/rematch", json=rematch).status_code == 409
+    assert host.post(f"{url}/rematch", json={"match_id": "old"}).status_code == 409
     assert host.post(f"{url}/leave").status_code == 204
     assert guest.get(url).json()["data"]["game"]["state"]["players"][1]["member"] == 0
+
+    assert guest.post(f"{url}/rematch", json=rematch).status_code == 204
+    waiting = guest.get(url).json()["data"]
+    assert waiting["status"] == "waiting" and waiting["game"] is None
+    assert host.post(f"{url}/join").status_code == 204
+    assert guest.post(f"{url}/start").status_code == 409
+    assert host.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert guest.post(f"{url}/start").status_code == 204
+    new_game = host.get(url).json()["data"]["game"]
+    assert new_game["match_id"] != game["match_id"]
+    assert new_game["state"]["words"] == []
+    assert all(p["score"] == 0 for p in new_game["state"]["players"])
+    assert guest.post(f"{url}/rematch", json=rematch).status_code == 409
+    assert guest.post(f"{url}/words", json=body).status_code == 409
 
 
 @pytest.mark.parametrize(("change", "status"), [({"word": "가"}, 422), ({"match_id": "old"}, 409)])

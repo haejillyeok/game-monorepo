@@ -46,6 +46,15 @@ class ConfigureRoomRequest(RoomRequest):
         return self
 
 
+class RematchRequest(RoomRequest):
+    match_id: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
+
+
+@router.post("/{room_id}/rematch", status_code=204, responses=error_responses(404))
+def rematch(room_id: str, body: RematchRequest, user: CurrentUser, rooms: CoordinatorDependency) -> None:
+    rooms.rematch(room_id, user.id, body.match_id)
+
+
 class WordRequest(RoomRequest):
     match_id: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
     turn: int = Field(ge=0, lt=32)
