@@ -77,7 +77,8 @@ class WordChainState:
         state = replace(self, scores=tuple(scores), message=message, attempts=self.attempts + 1)
 
         if isinstance(event, TurnDeadline):
-            return state.advance(event.now)
+            # 마감 이벤트 생성 후 객실을 복원하는 시간은 다음 턴에서 빼지 않는다.
+            return state.advance(max(event.now, time()))
         if points <= 0:
             return state
 

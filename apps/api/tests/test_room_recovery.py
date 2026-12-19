@@ -622,3 +622,56 @@ def test_transient_update_recheck_failure_remains_scheduled(engine, monkeypatch)
         assert presence.schedule("room") == (job,)
         coordinator.process_work("room", job)
         assert presence.schedule("room") is None
+
+
+def test_timeout_grants_full_turn_after_slow_read(engine, monkeypatch):
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = users.create_guest().id, users.create_guest().id
+        rooms = get_room_service(db)
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        room_id = coordinator.create("마감 조회 지연", host, None).id
+        coordinator.join(room_id, guest)
+        coordinator.set_ready(room_id, guest, True)
+        coordinator.start(room_id, host)
+
+        deadline = next(job for job in presence.schedule(room_id) if job.kind == "game")
+        now = deadline.game_deadline
+        read = rooms.repository.find_by_id
+
+        def slow_read(room_id):
+            nonlocal now
+            now += 4
+            return read(room_id)
+
+        monkeypatch.setattr("domains.rooms.application.coordinator.time", lambda: now)
+        monkeypatch.setattr("domains.word_chain.rules.time", lambda: now)
+        with monkeypatch.context() as delay:
+            delay.setattr(rooms.repository, "find_by_id", slow_read)
+            coordinator.process_work(room_id, deadline)
+
+        state = rooms.find_by_id(room_id).session.state
+        scheduled = next(job for job in presence.schedule(room_id) if job.kind == "game")
+        assert state.turn == 1 and state.scores == (-10, 0)
+        assert scheduled.game_deadline == state.next_deadline == now + 10
+
+
+def test_quick_join_retry_quarantines_corrupt_result_and_finds_another_room(engine):
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = users.create_guest().id, users.create_guest().id
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(get_room_service(db), presence)
+        broken = coordinator.create("손상", host, None).id
+        assert coordinator.quick_join(guest) == broken
+        other = coordinator.create("정상", host, None).id
+
+        with db.begin():
+            db.execute(text("UPDATE rooms SET game_type='unknown' WHERE id=:id"), {"id": broken})
+
+        assert coordinator.quick_join(guest) == other
+        assert presence.excluded_rooms() == {broken}
+        assert presence.get((broken, guest)) is None
+        assert not presence.recovery.has_result((broken, guest))
+        assert presence.recovery.has_result((other, guest))
