@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from domains.games.domain import GameRestoreError, GameSession, InvalidAction, PlayerLeft, TurnDeadline
-from domains.word_chain.lexicon import can_continue
+from domains.word_chain.lexicon import can_continue, rejection, starting_letters
 from domains.word_chain.rules import SubmitWord, WordChainRules
 
 
@@ -87,6 +87,36 @@ def test_non_current_departure_does_not_restart_timer():
     next_state = result.apply(TurnDeadline("m", state.next_deadline, state.next_deadline))
     assert next_state.turn == 2
     assert next_state.view(3)["current"] == 1
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    ("사랑", "랑데부"), ("사랑", "낭만"), ("능력", "역사"), ("법률", "율동"),
+    ("음료", "요리"), ("남녀", "여자"), ("조류", "유리"), ("요리", "이사"),
+])
+def test_initial_sound_chain_survives_restore(first, second):
+    rules = WordChainRules()
+    state = rules.start((1, 2))
+    for turn, word in enumerate((first, second)):
+        state = state.apply(SubmitWord("m", turn + 1, state.next_deadline - 9, str(turn), turn, word))
+    assert state.words == (first, second)
+    assert state.scores == (10, 10)
+    assert rules.restore((1, 2), state.dump()).words == state.words
+
+
+def test_initial_sound_is_one_way_and_preserves_final():
+    assert starting_letters("랑") == ("랑", "낭")
+    assert starting_letters("낭") == ("낭",)
+    assert starting_letters("역") == ("역",)
+    assert rejection("나라", ("사랑",)) == ("‘랑’ 또는 ‘낭’ 글자로 시작해 주세요", 0)
+    assert rejection("낭만", ("낭만", "사랑")) == ("이미 사용한 단어예요", -10)
+    state = replace(WordChainRules().start((1, 2)), words=("사랑",), turn=1)
+    assert state.view(2)["starting_letters"] == ["랑", "낭"]
+
+
+def test_initial_sound_must_lead_to_an_unused_playable_word():
+    assert can_continue("그룹", ())
+    assert not can_continue("그룹", ("눕혀묻기",))
+    assert not can_continue("나트륨", ())
 
 
 def test_reject_dead_end_before_it_blocks_every_remaining_turn():

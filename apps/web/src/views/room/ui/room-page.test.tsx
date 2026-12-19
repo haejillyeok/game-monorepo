@@ -92,6 +92,10 @@ test("방장은 모두 준비하면 시작하고 진행과 종료를 실시간�
   update({ ...room, status: "playing", game: { ...game, state: { ...state, turn: 1, current: 1, words: ["사과"] } } });
   expect((screen.getByLabelText("끝말잇기 단어") as HTMLInputElement).disabled).toBe(true);
   expect(screen.getByRole("heading", { name: "사과" })).toBeTruthy();
+  update({ ...room, status: "playing", game: { ...game, state: {
+    ...state, turn: 2, words: ["재능", "능력"], starting_letters: ["력", "역"],
+  } } });
+  expect(screen.getByText("‘력’ 또는 ‘역’")).toBeTruthy();
   update({ ...room, status: "finished", game: { ...game, state: {
     ...state, round: 8, turn: 16, finished: true, current: null, deadline: null,
   } } });

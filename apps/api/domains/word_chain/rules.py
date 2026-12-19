@@ -5,7 +5,7 @@ from time import time
 from domains.games.domain import (
     GameEvent, GamePolicy, GameRestoreError, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline,
 )
-from domains.word_chain.lexicon import MAX_PLAYERS, ROUNDS, judge, rejection
+from domains.word_chain.lexicon import MAX_PLAYERS, ROUNDS, judge, rejection, starting_letters
 
 ROLES = ("쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지")
 SECONDS = 10
@@ -99,6 +99,7 @@ class WordChainState:
             "current": None if self.finished else self.active.index(self.players[self.seat]),
             "deadline": self.next_deadline,
             "words": list(self.words),
+            "starting_letters": list(starting_letters(self.words[-1][-1])) if self.words and not self.finished else [],
             "message": self.message,
             "players": [
                 {"role": self.roles[i], "score": self.scores[i],

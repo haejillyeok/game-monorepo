@@ -18,6 +18,7 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
   const current = room.members[game.current!];
   const mine = current.public_id === me;
   const last = game.words.at(-1);
+  const letters = game.starting_letters?.length ? game.starting_letters : [last?.at(-1)];
   const word = draft.trim();
   const blocked = !mine || disabled || sending || !seconds;
 
@@ -56,7 +57,7 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
     <div className="my-auto bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] px-6 py-[6cqw] text-wood">
       <h3 className="break-all text-[12cqw] leading-tight">{last ?? "첫 단어"}</h3>
       <p className="mt-2 text-[5.5cqw]">{last
-        ? <><strong className="text-red-900">‘{last.at(-1)}’</strong> 글자로 시작하세요</>
+        ? <><strong className="text-red-900">‘{letters.join("’ 또는 ‘")}’</strong> 글자로 시작하세요</>
         : "두 글자 이상 명사를 입력하세요"}</p>
     </div>
     <p role="status" className={`min-h-10 break-all bg-black/70 px-2 py-2 font-sans text-base ${penalty ? "text-rose-300" : "text-gold"}`}>
