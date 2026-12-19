@@ -233,6 +233,9 @@ class RoomCoordinator:
             room_id, user_id, lambda: self.rooms.configure(room_id, user_id, name, password=password),
         )
 
+    def rematch(self, room_id: str, user_id: int, match_id: str):
+        self._update(room_id, user_id, lambda: self.rooms.rematch(room_id, user_id, match_id))
+
     def start(self, room_id: str, user_id: int):
         def start_locked():
             if self._unsettled(room_id):

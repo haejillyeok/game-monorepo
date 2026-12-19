@@ -277,6 +277,19 @@ export interface ReadyRequest {
 /**
  *
  * @export
+ * @interface RematchRequest
+ */
+export interface RematchRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof RematchRequest
+     */
+    match_id: string;
+}
+/**
+ *
+ * @export
  * @interface RoomChat
  */
 export interface RoomChat {

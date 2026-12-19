@@ -57,6 +57,10 @@ class RoomService:
         with self._edit(room_id) as room:
             room.set_ready(user_id, ready)
 
+    def rematch(self, room_id: str, user_id: int, match_id: str) -> None:
+        with self._edit(room_id) as room:
+            room.rematch(user_id, match_id)
+
     def start(self, room_id: str, user_id: int) -> Room:
         with self._edit(room_id) as room:
             room.start(user_id)

@@ -39,20 +39,30 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
     }
   }
 
+  const urgent = seconds <= 3;
+  const feedback = game.message.replace(/ \+0점$/, "");
+  const penalty = /-\d+점$/.test(feedback);
+
   return <>
-    <div className="flex items-center justify-between text-[5.5cqw]">
-      <span>{mine ? "내 차례" : current.display_name + "님 차례"}</span>
-      <span className={seconds <= 3 ? "text-rose-300" : "text-gold"}>{seconds}초</span>
+    <div className="bg-black/70 px-4 py-2">
+      <div className="flex items-center justify-between text-[6cqw]">
+        <span className={mine ? "text-gold" : ""}>{mine ? "내 차례" : current.display_name + "님 차례"}</span>
+        <span className={urgent ? "text-rose-300" : "text-gold"}>{seconds}초</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-paper/20">
+        <div ref={bar} className={urgent ? "h-full origin-left bg-rose-300" : "h-full origin-left bg-gold"} />
+      </div>
     </div>
-    <div className="h-1.5 overflow-hidden rounded-full bg-paper/20">
-      <div ref={bar} className={seconds <= 3 ? "h-full origin-left bg-rose-300" : "h-full origin-left bg-gold"} />
+    <div className="my-auto bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] px-6 py-[6cqw] text-wood">
+      <h3 className="break-all text-[12cqw] leading-tight">{last ?? "첫 단어"}</h3>
+      <p className="mt-2 text-[5.5cqw]">{last
+        ? <><strong className="text-red-900">‘{last.at(-1)}’</strong> 글자로 시작하세요</>
+        : "두 글자 이상 명사를 입력하세요"}</p>
     </div>
-    <div className="my-auto py-[3cqw]">
-      <h3 className="break-all text-[10cqw] leading-tight text-gold">{last ?? "첫 단어"}</h3>
-      <p>{last ? "‘" + last.at(-1) + "’ 글자로 시작하세요" : "두 글자 이상 명사를 입력하세요"}</p>
-    </div>
-    <p role="status" className="min-h-6 font-sans text-sm">{game.message}</p>
-    <form className="flex min-h-12 border border-paper/40 bg-black/50 focus-within:border-gold"
+    <p role="status" className={`min-h-10 break-all bg-black/70 px-2 py-2 font-sans text-base ${penalty ? "text-rose-300" : "text-gold"}`}>
+      {feedback || "방장부터 시작해요"}
+    </p>
+    <form className="flex min-h-14 bg-[url('/ui/input.webp')] bg-size-[100%_100%] px-2 text-wood focus-within:ring-2 focus-within:ring-gold"
       onSubmit={event => { event.preventDefault(); void submit(); }}>
       <input aria-label="끝말잇기 단어" className="min-w-0 flex-1 px-3 font-sans text-base focus-visible:outline-none"
         placeholder={mine ? "단어 입력" : "상대의 차례예요"} autoComplete="off" enterKeyHint="send"
@@ -61,7 +71,7 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
         onKeyDown={event => {
           if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
         }} />
-      <button disabled={blocked || !word} className="bg-gold px-4 text-wood disabled:opacity-40"
+      <button disabled={blocked || !word} className="my-1 bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-6 text-white disabled:opacity-50"
         onMouseDown={event => event.preventDefault()}>제출</button>
     </form>
     {error && <p role="alert" className="font-sans text-sm text-rose-200">{error}</p>}
@@ -72,34 +82,43 @@ export function WordChain(props: Props) {
   const { room, game, me } = props;
   const players = game.finished ? [...game.players].sort((a, b) => a.rank - b.rank) : game.players;
   const winners = players.filter(p => p.rank === 1);
+  const early = players.length === 1;
+  const title = early ? "조기 종료" : winners.length > 1 ? "공동 우승" : "최종 순위";
+
   return (
-    <section className="flex flex-1 flex-col gap-[2cqw] bg-black/75 p-[4cqw] text-paper">
-      <header className="flex justify-between text-gold">
+    <section className="flex flex-1 flex-col gap-[3cqw] text-paper">
+      <header className="flex items-center justify-between bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-6 py-2 text-[5.5cqw] text-gold">
         <h2>{game.finished ? "놀이 종료" : "놀이 중"}</h2>
         <span>{game.round} / 8 라운드</span>
       </header>
-      {game.finished && <h3 className="text-[8cqw] text-gold">
-        {players.length === 1 ? "조기 종료" : winners.length > 1 ? "공동 우승" : "최종 순위"}
-      </h3>}
-      <ol className="grid gap-1">
+      {game.finished && <div className="my-auto bg-black/65 py-4">
+        <h3 className="text-[10cqw] leading-tight text-gold">{title}</h3>
+        <p role="status" className="mt-2">{early ? game.message : "인정한 단어 " + game.words.length + "개"}</p>
+      </div>}
+      <ol className={game.finished ? "mb-auto grid gap-3" : "grid grid-cols-2 gap-2"}>
         {players.map(player => {
           const member = player.member === null ? undefined : room.members[player.member];
           const active = !game.finished && player.member === game.current;
-          return <li key={player.role} className={"flex items-center gap-2 px-3 py-1 " +
-            (active || (game.finished && player.rank === 1) ? "bg-paper text-wood" : "bg-white/10")}>
-            {game.finished && <strong>{player.rank}위</strong>}
-            <span className="font-serif text-sm">{player.role}</span>
-            <span className="min-w-0 flex-1 break-all text-left">
-              {member?.display_name ?? "퇴장한 참가자"}{me && member?.public_id === me && " (나)"}
-            </span>
-            <span>{player.score}점</span>
+          const highlighted = game.finished ? player.rank === 1 : active;
+          return <li key={player.role} aria-current={active || undefined}
+            className={`flex items-center gap-2 bg-size-[100%_100%] px-3 py-2 text-wood ${highlighted
+              ? "bg-[url('/lobby/paper.webp')]" : "bg-[url('/ui/input.webp')]"}`}>
+            {game.finished && <strong className={highlighted
+              ? "-rotate-6 border-2 border-red-900 px-1 text-red-900" : "px-1.5"}>{player.rank}위</strong>}
+            <div className="min-w-0 flex-1 text-left">
+              <span className="block font-serif text-xs">{player.role}{active && " 차례"}</span>
+              <span className="block break-all leading-tight">
+                {member?.display_name ?? "퇴장한 참가자"}{me && member?.public_id === me && " (나)"}
+              </span>
+            </div>
+            <span className={highlighted ? "-rotate-3 bg-black px-1.5 text-gold" : ""}>{player.score}점</span>
           </li>;
         })}
       </ol>
-      {game.finished ? <p role="status">{game.message}</p> : <Turn key={game.turn} {...props} />}
-      {game.words.length > 0 && <details className="text-left font-sans text-sm">
-        <summary className="cursor-pointer py-2">사용한 단어 {game.words.length}개</summary>
-        <p className="break-all leading-relaxed">{game.words.join(" → ")}</p>
+      {!game.finished && <Turn key={game.turn} {...props} />}
+      {game.words.length > 0 && <details className="bg-black/70 px-3 text-left font-sans text-sm">
+        <summary className="cursor-pointer py-3">사용한 단어 {game.words.length}개</summary>
+        <p className="break-all pb-3 leading-relaxed">{game.words.join(" → ")}</p>
       </details>}
     </section>
   );

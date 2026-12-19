@@ -20,6 +20,7 @@ import type {
   ErrorResponse,
   JoinRoomRequest,
   ReadyRequest,
+  RematchRequest,
   SuccessResponseListRoomSummary,
   SuccessResponseRoomDetail,
   SuccessResponseStr,
@@ -62,6 +63,12 @@ export interface ListRoomsApiV1RoomsGetRequest {
 }
 
 export interface QuickJoinApiV1RoomsQuickJoinPostRequest {
+    guestSession?: string | null;
+}
+
+export interface RematchApiV1RoomsRoomIdRematchPostRequest {
+    roomId: string;
+    rematchRequest: RematchRequest;
     guestSession?: string | null;
 }
 
@@ -358,6 +365,52 @@ export class RoomsApi extends runtime.BaseAPI {
     async quickJoinApiV1RoomsQuickJoinPost(requestParameters: QuickJoinApiV1RoomsQuickJoinPostRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<SuccessResponseStr> {
         const response = await this.quickJoinApiV1RoomsQuickJoinPostRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Rematch
+     */
+    async rematchApiV1RoomsRoomIdRematchPostRaw(requestParameters: RematchApiV1RoomsRoomIdRematchPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        if (requestParameters['roomId'] == null) {
+            throw new runtime.RequiredError(
+                'roomId',
+                'Required parameter "roomId" was null or undefined when calling rematchApiV1RoomsRoomIdRematchPost().'
+            );
+        }
+
+        if (requestParameters['rematchRequest'] == null) {
+            throw new runtime.RequiredError(
+                'rematchRequest',
+                'Required parameter "rematchRequest" was null or undefined when calling rematchApiV1RoomsRoomIdRematchPost().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+
+        let urlPath = `/api/v1/rooms/{room_id}/rematch`;
+        urlPath = urlPath.replace(`{${"room_id"}}`, encodeURIComponent(String(requestParameters['roomId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['rematchRequest'],
+        }, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Rematch
+     */
+    async rematchApiV1RoomsRoomIdRematchPost(requestParameters: RematchApiV1RoomsRoomIdRematchPostRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.rematchApiV1RoomsRoomIdRematchPostRaw(requestParameters, initOverrides);
     }
 
     /**

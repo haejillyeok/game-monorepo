@@ -182,6 +182,16 @@ class Room:
         else:
             self._ready.discard(user_id)
 
+    def rematch(self, user_id: int, match_id: str) -> None:
+        self._require_host(user_id)
+        if (self._status != RoomStatus.FINISHED or self._session is None
+                or self._session.match_id != match_id):
+            raise errors.RoomVersionConflictError()
+
+        self._session = None
+        self._ready.clear()
+        self._status = RoomStatus.WAITING
+
     def start(self, user_id: int) -> None:
         self._require_waiting()
         self._require_host(user_id)
