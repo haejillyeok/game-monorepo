@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="382" viewBox="0 0 1000 382" role="img" aria-labelledby="title desc" lang="ko">
+  <title id="title">D1 저장 응답 유실</title>
+  <desc id="desc">D1을 다시 읽어 버전이 1 올랐고 저장값이 모두 일치하면 성공을 반환한다. 확인하지 못하면 실패를 반환하고 최대 20초간 다시 조회한다.</desc>
+  <rect width="1000" height="382" fill="#F6F9F8"/>
+  <g font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif" font-weight="600" font-size="25" fill="#132D39" text-anchor="middle">
+    <rect x="34" y="32" width="302" height="110" rx="10" fill="#DFEBEA"/>
+    <text x="185" y="78">저장 응답 유실</text>
+    <text x="185" y="114" font-size="21" fill="#4D6570">D1에서 해당 객실 재조회</text>
+    <path d="M336 87H382" stroke="#63818C" stroke-width="3"/>
+    <path d="M380 79L393 87L380 95Z" fill="#63818C"/>
+    <rect x="394" y="32" width="572" height="110" rx="10" fill="#132D39"/>
+    <text x="680" y="78" fill="#FFFFFF">버전과 저장값 확인</text>
+    <text x="680" y="114" font-size="21" fill="#C1F1D9">버전이 1 올랐고 모든 값이 일치하는가?</text>
+    <path d="M680 142V171H262V230" stroke="#006B58" stroke-width="3" fill="none"/>
+    <path d="M680 171H738V230" stroke="#B9481C" stroke-width="3" fill="none"/>
+    <path d="M254 228L262 241L270 228Z" fill="#006B58"/>
+    <path d="M730 228L738 241L746 228Z" fill="#B9481C"/>
+    <text x="296" y="213" font-size="22" fill="#006B58">예</text>
+    <text x="794" y="213" font-size="22" fill="#B9481C">아니요</text>
+    <rect x="34" y="242" width="456" height="108" rx="10" fill="#DFF4EA"/>
+    <text x="262" y="286" fill="#006B58">제출 성공</text>
+    <text x="262" y="324" font-size="21">참가자에게 변경 내용 전송</text>
+    <rect x="510" y="242" width="456" height="108" rx="10" fill="#FBEAE1"/>
+    <text x="738" y="286" fill="#9A3C18">실패 응답</text>
+    <text x="738" y="324" font-size="21">최대 20초간 저장 결과 재확인</text>
+  </g>
+</svg>
