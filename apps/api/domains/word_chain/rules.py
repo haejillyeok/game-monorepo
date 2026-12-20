@@ -4,7 +4,8 @@ from random import sample
 from time import time
 
 from domains.games.domain import (
-    GameEvent, GamePolicy, GameRestoreError, InvalidAction, PlayerAction, PlayerLeft, TurnDeadline,
+    GameEvent, GamePolicy, GameRestoreError, InvalidAction, MatchResult, PlayerAction, PlayerLeft,
+    PlayerResult, TurnDeadline,
 )
 from domains.word_chain.lexicon import MAX_PLAYERS, ROUNDS, judge, rejection, starting_letters
 
@@ -99,6 +100,20 @@ class WordChainState:
     def view(self, user_id: int) -> dict[str, object]:
         return self.public_view()
 
+    def _rank(self, seat: int, seats: list[int]) -> int:
+        return 1 + sum(self.scores[j] > self.scores[seat] for j in seats)
+
+    def final_result(self) -> MatchResult:
+        if not self.finished:
+            raise ValueError("진행 중인 판의 순위를 확정할 수 없습니다.")
+
+        seats = [self.players.index(uid) for uid in self.active]
+        players = tuple(
+            PlayerResult(role, self.scores[i], self._rank(i, seats) if i in seats else None)
+            for i, role in enumerate(self.roles)
+        )
+        return MatchResult("early_exit" if len(seats) == 1 else "completed", players)
+
     def public_view(self) -> dict[str, object]:
         present = self.present or self.active
         seats = [self.players.index(uid) for uid in self.active]
@@ -114,7 +129,7 @@ class WordChainState:
             "players": [
                 {"role": self.roles[i], "score": self.scores[i],
                  "member": present.index(self.players[i]) if self.players[i] in present else None,
-                 "rank": 1 + sum(self.scores[j] > self.scores[i] for j in seats)}
+                 "rank": self._rank(i, seats)}
                 for i in seats
             ],
         }

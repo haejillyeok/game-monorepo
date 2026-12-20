@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import TextClause
 
 from domains.rooms.application.repository import Candidate, RoomRecord, RoomSummary, RoomWriteUncertain
 from domains.rooms.domain.room import RoomStatus
@@ -51,6 +52,22 @@ UPDATE_GAME = text(f"""
       AND game_state = :previous AND {MEMBERS} = :members AND NOT {MISSING_PROFILE}
     RETURNING 1
 """)
+
+INSERT_MATCH = text("""
+    INSERT INTO game_matches (id, room_id, game_type, end_reason, started_at, finished_at, results)
+    SELECT match_id, id, game_type, :end_reason, match_started_at, updated_at, :results
+    FROM rooms WHERE id = :id AND write_id = :write_id AND status = 'finished'
+""")
+
+
+def _with_results(statements: list[TextClause], params: dict, record: RoomRecord) -> list[TextClause]:
+    if record.result is not None:
+        params["end_reason"] = record.result.end_reason
+        params["results"] = json.dumps(
+            [asdict(player) for player in record.result.players], ensure_ascii=False, separators=(",", ":"),
+        )
+        statements.append(INSERT_MATCH)
+    return statements
 
 
 def _shared_prefix(old: str, new: str) -> int:
@@ -150,9 +167,10 @@ class SQLRoomRepository:
     def insert(self, record: RoomRecord) -> bool:
         stmt = text("""
             INSERT INTO rooms (id, name, status, write_id, password_hash, version,
-                               game_type, match_id, game_state, deleted_at)
+                               game_type, match_id, game_state, match_started_at, deleted_at)
             SELECT :id, :name, :status, :write_id, :password_hash, :version,
                    :game_type, :match_id, :game_state,
+                   CASE WHEN :match_id IS NOT NULL THEN CURRENT_TIMESTAMP END,
                    CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
             WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE id = :id)
               AND NOT EXISTS (
@@ -168,6 +186,10 @@ class SQLRoomRepository:
         stmt = text("""
             UPDATE rooms
             SET name = :name, status = :status, write_id = :write_id,
+                match_started_at = CASE
+                    WHEN :match_id IS NULL THEN NULL
+                    WHEN match_id IS NOT :match_id THEN CURRENT_TIMESTAMP
+                    ELSE match_started_at END,
                 match_id = :match_id, game_state = :game_state,
                 password_hash = :password_hash, version = version + 1, updated_at = CURRENT_TIMESTAMP,
                 deleted_at = CASE WHEN :status = 'closed' THEN CURRENT_TIMESTAMP END
@@ -185,7 +207,8 @@ class SQLRoomRepository:
     def update_game(self, previous: RoomRecord, updated: RoomRecord) -> bool:
         params = self._game_params(previous, updated)
         try:
-            return execute_batch(self.session, [UPDATE_GAME], params)
+            statements = _with_results([UPDATE_GAME], params, updated)
+            return execute_batch(self.session, statements, params)
         except BatchUncertain as exc:
             raise RoomWriteUncertain(updated) from exc
 
@@ -195,6 +218,9 @@ class SQLRoomRepository:
     ) -> bool:
         params = SQLRoomRepository._game_params(previous, updated)
         try:
+            if updated.result is not None:
+                statements = _with_results([UPDATE_GAME], params, updated)
+                return await batch.execute_atomic(database, statements, params)
             return await batch.execute(database, UPDATE_GAME, params)
         except BatchUncertain as exc:
             raise RoomWriteUncertain(updated) from exc
@@ -233,6 +259,7 @@ class SQLRoomRepository:
         """)
         params = {**asdict(record), "write_id": uuid4().hex}
         try:
-            return execute_batch(self.session, [stmt, remove, save], params)
+            statements = _with_results([stmt, remove, save], params, record)
+            return execute_batch(self.session, statements, params)
         except BatchUncertain as exc:
             raise RoomWriteUncertain(record) from exc

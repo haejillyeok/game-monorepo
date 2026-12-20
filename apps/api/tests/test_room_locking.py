@@ -173,7 +173,7 @@ def test_caller_transaction_cannot_enter_room_lock(engine):
 
 
 def test_single_connection_pool_allows_http_and_socket_to_progress(tmp_path):
-    schema = Path(__file__).resolve().parents[3] / "db/migrations/0001_initial.sql"
+    migrations = Path(__file__).resolve().parents[3] / "db/migrations"
     engine = create_engine(
         f"sqlite:///{tmp_path / 'single.db'}", pool_size=1, max_overflow=0, pool_timeout=1,
     )
@@ -181,7 +181,8 @@ def test_single_connection_pool_allows_http_and_socket_to_progress(tmp_path):
     locked, authenticated = Event(), Event()
     try:
         with closing(sqlite3.connect(tmp_path / "single.db")) as db:
-            db.executescript(schema.read_text())
+            for script in sorted(migrations.glob("*.sql")):
+                db.executescript(script.read_text())
         with Session(engine) as session:
             users = get_user_service(session)
             host = users.create_guest()

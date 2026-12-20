@@ -36,6 +36,14 @@ class AsyncBatch:
     async def post(self, payload: dict):
         return json.loads(await self.client.post(to_json(payload)))
 
+    async def execute_atomic(self, database: str, statements: list[TextClause], params: dict) -> bool:
+        """한 객실의 종료와 결과를 묶고 첫 갱신의 성공 여부를 확인한다."""
+        payload = batch_payload(database, statements, params)
+        try:
+            return written(await self.post(payload))
+        except (OSError, ValueError) as exc:
+            raise BatchUncertain() from exc
+
     async def _send(self, database, statements):
         payload = {"database": database, "batch": statements, "individual": True}
         if self.shared_sql and len(statements) > 1:

@@ -1,8 +1,10 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from bootstrap.presence import run_work
 from domains.rooms.application.coordinator import RoomCoordinator
@@ -169,7 +171,7 @@ def test_room_detail_batches_profiles_in_join_order(players, monkeypatch):
     assert members[1]["public_id"] == other_profile["public_id"]
 
 
-def test_word_chain_full_match(players):
+def test_word_chain_full_match(players, engine):
     host, guest = players
     room_id = host.post(ROOMS, json={"name": "한 판"}).json()["data"]["id"]
     url = f"{ROOMS}/{room_id}"
@@ -219,6 +221,30 @@ def test_word_chain_full_match(players):
     assert all(p["score"] == 0 for p in new_game["state"]["players"])
     assert guest.post(f"{url}/rematch", json=rematch).status_code == 409
     assert guest.post(f"{url}/words", json=body).status_code == 409
+
+    with engine.connect() as db:
+        assert db.execute(text("SELECT id FROM game_matches")).all() == [(game["match_id"],)]
+
+    assert host.post(f"{url}/leave").status_code == 204
+    assert guest.post(f"{url}/leave").status_code == 204
+    with engine.connect() as db:
+        assert db.execute(text("""
+            SELECT match_id, game_state, match_started_at FROM rooms WHERE status = 'closed'
+        """)).one() == (None, None, None)
+        first, second = db.execute(text("""
+            SELECT id, end_reason, results FROM game_matches
+            WHERE room_id = :room AND game_type = 'word_chain' AND started_at <= finished_at
+            ORDER BY rowid
+        """), {"room": room_id}).all()
+        assert (first.id, first.end_reason) == (game["match_id"], "completed")
+        assert json.loads(first.results) == [
+            {"role": p["role"], "score": 80, "rank": 1} for p in state["players"]
+        ]
+        assert (second.id, second.end_reason) == (new_game["match_id"], "early_exit")
+        assert json.loads(second.results) == [
+            {"role": new_game["state"]["players"][0]["role"], "score": 0, "rank": 1},
+            {"role": new_game["state"]["players"][1]["role"], "score": 0, "rank": None},
+        ]
 
 
 @pytest.mark.parametrize(("change", "status"), [({"word": "가"}, 422), ({"match_id": "old"}, 409)])
@@ -292,7 +318,6 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
 
 @pytest.mark.parametrize("inactive", [False, True])
 def test_word_submission_checks_account_in_cached_write(players, engine, monkeypatch, inactive):
-    from sqlalchemy import text
     from bootstrap.connections import snapshot
 
     host, guest = players

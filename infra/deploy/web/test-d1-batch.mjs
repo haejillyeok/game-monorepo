@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import { executeBatch } from "./d1-batch.mjs";
@@ -28,10 +28,13 @@ async function run(payload) {
 }
 
 try {
-  const schema = readFileSync(new URL("../../../db/migrations/0001_initial.sql", import.meta.url), "utf8");
-  for (const sql of schema.split(";").filter(sql => sql.trim())) await env.DB.prepare(sql).run();
+  const migrations = new URL("../../../db/migrations/", import.meta.url);
+  for (const file of readdirSync(migrations).filter(name => name.endsWith(".sql")).sort()) {
+    const schema = readFileSync(new URL(file, migrations), "utf8");
+    for (const sql of schema.split(";").filter(sql => sql.trim())) await env.DB.prepare(sql).run();
+  }
   await env.DB.prepare("INSERT INTO users(tag, display_name) VALUES ('AAAAAA','가'),('BBBBBB','나')").run();
-  const [create, ready, stale, invalid, start, turn, wrongState, missingUser] = requests;
+  const [create, ready, stale, invalid, start, turn, wrongState, finish, staleFinish] = requests;
   assert.equal(await run(create), true);
   assert.equal(await run(ready), true);
   assert.equal(await run(stale), false);
@@ -51,8 +54,23 @@ try {
   assert.equal(await run(turn), false);
   assert.equal(await run(wrongState), false);
   await env.DB.prepare("UPDATE users SET deleted_at=CURRENT_TIMESTAMP WHERE id=10000000").run();
-  assert.equal(await run(missingUser), false);
+  assert.equal(turn.batch.length, 1);
+  assert.equal(finish.batch.length, 2);
+  assert.equal(await run(finish), false);
+  assert.equal(await env.DB.prepare("SELECT count(*) AS n FROM game_matches").first("n"), 0);
+  await env.DB.prepare("UPDATE users SET deleted_at=NULL WHERE id=10000000").run();
+
+  const broken = structuredClone(finish);
+  broken.batch[1].params[1] = "{}";
+  await assert.rejects(run(broken), /CHECK constraint/i);
   assert.equal(await env.DB.prepare("SELECT version FROM rooms").first("version"), 4);
+  assert.equal(await env.DB.prepare("SELECT count(*) AS n FROM game_matches").first("n"), 0);
+
+  assert.equal(await run(finish), true);
+  assert.equal(await run(staleFinish), false);
+  assert.deepEqual(await env.DB.prepare("SELECT id, room_id FROM game_matches").raw(), [["test-match", "r"]]);
+  const results = await env.DB.prepare("SELECT results FROM game_matches").first("results");
+  assert.deepEqual(JSON.parse(results), [{ role: "쥐", score: 5, rank: 2 }, { role: "토끼", score: 10, rank: 1 }]);
 } finally {
   await dispose();
 }

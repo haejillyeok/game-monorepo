@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from functools import lru_cache
 from math import isfinite
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import uuid4
 
 
@@ -83,6 +83,25 @@ class TurnDeadline:
 
 class InvalidAction(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class PlayerResult:
+    role: str
+    score: int
+    rank: int | None
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    end_reason: str
+    # 판을 시작한 순서가 결과의 자리 번호가 된다. 이탈해도 자리를 유지한다.
+    players: tuple[PlayerResult, ...]
+
+
+@runtime_checkable
+class RankedGameState(Protocol):
+    def final_result(self) -> MatchResult: ...
 
 
 class GameState(Protocol):

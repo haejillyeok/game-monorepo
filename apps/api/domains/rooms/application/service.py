@@ -81,7 +81,7 @@ class RoomService:
         if not room.apply_action(action):
             return None
 
-        updated = room_record(room, record.version)
+        updated = room_record(room, record.version, previous_status=record.status)
         try:
             restore_room(updated, self.games)
         except RoomRestoreError as exc:
@@ -119,7 +119,7 @@ class RoomService:
             original = room_record(room, record.version)
             yield room
 
-            updated = room_record(room, record.version)
+            updated = room_record(room, record.version, previous_status=record.status)
             if updated == original:
                 return
             if room.session is not None and room.status != RoomStatus.CLOSED:

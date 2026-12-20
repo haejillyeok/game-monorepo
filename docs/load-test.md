@@ -1,5 +1,24 @@
 # 끝말잇기 부하 테스트
 
+## 게임 결과 저장 전후
+
+[게임 결과를 한 행에 저장](../apps/api/docs/adr/0054-match-history.md)한 뒤 30판을 모두 완주했다. 제출 960건을 처리했고 세 회차 모두 제출 P95가 500ms 이내였다. 마지막 연결 종료 12.73초 뒤 활성 객실과 참가자는 각각 0건이었다. `game_matches` 30행의 결과 배열에서 120명의 순위를 확인했다.
+
+| 저장 방식 | 전체 제출 P95 (ms) | 전원 수신 P95 (ms) | 마지막 제출 P95 (ms) | 결과 전원 수신 P95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 결과 저장 전 (`9428874`) | 221.1 | 251.1 | 166.3 | 167.3 |
+| 자리별 행 1회 | 261.9 | 353.8 | 155.6 | 249.7 |
+| 자리별 행 2회 | 254.2 | 344.7 | 149.0 | 150.7 |
+| JSON 1회 | 224.9 | 251.9 | 150.2 | 150.7 |
+| JSON 2회 | 400.6 | 402.5 | 80.3 | 152.5 |
+| JSON 3회 | 225.0 | 247.6 | 134.7 | 135.1 |
+
+Docker lite(1/16 vCPU, 256MiB)와 Wrangler 로컬 D1에서 객실 10개를 하나씩 준비하고 동시에 시작했다. 4인 8라운드, D1 호출당 지연 10ms, 전원 수신 후 대기 250ms 조건이다. 회차당 전체 제출 320건 중 마지막 제출은 10건이므로 마지막 제출의 P95는 해당 회차의 최댓값이다. 마지막 제출을 따로 집계한 실험만 비교했다. 표본이 작고 일부 구간에 다른 검증 작업이 겹쳤다. 운영 환경에서의 개선 폭을 추정하기보다 기존 응답 시간 목표를 확인하는 데 사용한다.
+
+[일반 제출](../apps/api/tests/test_async_submission.py)은 기존처럼 SQL 한 문장으로 갱신한다. 마지막 정답을 저장할 때는 객실 갱신과 결과 삽입 두 문장을 D1 요청 한 번에 보낸다. 참가자별로 행을 나누는 실험에서는 같은 요청에 세 문장이 필요했다.
+
+마지막 제출은 전체 제출의 1/32이라 전체 P95에 종료 시점의 지연이 드러나지 않을 수 있다. [부하 생성기](../scripts/game_load.py)는 마지막 단어를 제출한 시점부터 HTTP 응답과 네 명이 모두 결과를 받은 시점까지 각각 측정한다.
+
 ## lite 10개 객실 단어 제출
 
 30판 모두 완주했다. 제출 P95는 344.8~445.3ms로 세 번 모두 500ms 이내였다.
@@ -211,7 +230,7 @@ CPU 할당량을 소진한 구간은 변경 전 173/212회, 변경 후 216/232�
 
 ```sh
 docker build -t game-load-local:bench apps/api
-apps/api/.venv/bin/python scripts/load/run.py 10 --prepare-batch 1 --repeat 3 --check-cleanup
+apps/api/.venv/bin/python scripts/load/run.py --profile lite 10 --prepare-batch 1 --repeat 3 --check-cleanup
 apps/api/.venv/bin/python scripts/load/run.py 10 --prepare-batch 1 --probe
 ```
 
@@ -427,7 +446,7 @@ apps/api/.venv/bin/python scripts/load/run.py --profile basic 3 --delay 0
 
 `--pause`는 4명이 결과를 모두 받은 뒤 다음 단어를 제출하기까지 기다리는 초 단위 시간이다. 기본값은 0.25초다. `--delay`는 로컬 D1 호출마다 추가하는 지연으로 기본값은 10ms다. 실제 D1에서 측정한 값은 아니다. `--repeat`를 주면 같은 서버와 DB에서 새 객실로 반복한다.
 
-`--profile basic`을 `--profile lite`로 바꾸면 기존 사양을 재현한다. 5개 객실 동시 준비는 `--prepare-batch 1`을 빼고 실행한다.
+`--check-cleanup`은 모든 회차가 끝난 뒤 활성 객실과 참가자가 정리되고 완주한 판마다 결과가 4건씩 남는지 확인한다. `--profile basic`을 `--profile lite`로 바꾸면 기존 사양을 재현한다. 5개 객실 동시 준비는 `--prepare-batch 1`을 빼고 실행한다.
 
 ### 자원 제한 없는 비교 실험
 
