@@ -1,0 +1,1 @@
+{"rooms": 3, "delay_ms": 10, "pause": 1.0, "started": 3, "finished": 3, "overlap_s": 36.26, "seconds": 37.52, "cpu_pct": 6.0, "peak_mib": 154.1, "errors": {}, "prepare_batch": 5, "profile": "basic", "vcpu": 0.25, "memory_mib": 1024, "http_count": 96, "http_p95": 176.3, "all_count": 96, "all_p95": 251.4}

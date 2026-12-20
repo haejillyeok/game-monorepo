@@ -1,0 +1,1 @@
+{"rooms": 5, "delay_ms": 10, "pause": 0.25, "started": 5, "finished": 4, "overlap_s": 0, "seconds": 51.46, "cpu_pct": 6.2, "peak_mib": 128.7, "errors": {"Server disconnected without sending a response.": 1}, "prepare_batch": 1, "profile": "lite", "vcpu": 0.0625, "memory_mib": 256, "http_count": 139, "http_p95": 1943.8, "all_count": 139, "all_p95": 2148.3}

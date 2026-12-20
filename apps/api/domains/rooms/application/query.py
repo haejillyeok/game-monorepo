@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from time import time
 
 from domains.games.domain import GameSession
-from domains.rooms.application.mapper import RoomRestoreError
+from domains.rooms.application.mapper import RoomRestoreError, restore_room
 from domains.rooms.application.presence import Listener, Membership, RoomPresence, SnapshotEntry
 from domains.rooms.application.repository import RoomSummary
 from domains.rooms.application.service import RoomService
@@ -59,17 +59,27 @@ class RoomDetail:
     def with_game(self, session: GameSession | None, user_id: int) -> "RoomDetail":
         if session is None:
             return self
-        view = GameView(session.game_type, session.match_id, deepcopy(session.state.view(user_id)))
+        return self.with_public_game(session, deepcopy(session.state.view(user_id)))
+
+    def with_public_game(self, session: GameSession, state: dict[str, object]) -> "RoomDetail":
+        view = GameView(session.game_type, session.match_id, state)
         return replace(self, game=view)
 
-    def for_delivery(self) -> "RoomDetail":
+    def remaining_ms(self) -> int | None:
         # 캐시된 판도 전송 시점마다 공개된 마감까지 남은 시간을 다시 계산한다.
         if self.game is None:
-            return self
+            return None
         deadline = self.game.state.get("deadline")
         if type(deadline) not in (int, float):
+            return None
+        return max(0, round((deadline - time()) * 1000))
+
+    def for_delivery(self) -> "RoomDetail":
+        return self.with_remaining(self.remaining_ms())
+
+    def with_remaining(self, remaining: int | None) -> "RoomDetail":
+        if remaining is None or self.game is None:
             return self
-        remaining = max(0, round((deadline - time()) * 1000))
         state = {**self.game.state, "remaining_ms": remaining}
         return replace(self, game=replace(self.game, state=state))
 
@@ -103,16 +113,17 @@ class RoomQueryService:
 
             try:
                 with self.rooms.transaction():
-                    room = self.rooms.find_by_id(room_id)
-                    if room is None:
+                    record = self.rooms.repository.find_by_id(room_id)
+                    if record is None:
                         raise RoomNotFoundError()
+                    room = restore_room(record, self.rooms.games)
                     profiles = self.users.find_by_ids(room.members)
                 detail = RoomDetail.from_room(room, profiles)
             except (RoomRestoreError, RoomMemberUnavailableError) as exc:
                 self.presence.quarantine(room_id)
                 raise RoomNotFoundError() from exc
 
-            entry = SnapshotEntry(room.members, detail, room.session)
+            entry = SnapshotEntry(room.members, detail, room.session, record, room)
             self.presence.snapshots.store(room_id, entry)
             return entry.for_member(user_id).for_delivery()
 

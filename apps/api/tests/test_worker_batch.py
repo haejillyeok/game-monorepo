@@ -30,9 +30,16 @@ def test_worker_batch(engine, monkeypatch, tmp_path):
         repository.update(replace(room, ready_guests="[10000000]"))
         repository.update(replace(room, members="[10000000]"))
         repository.update(replace(room, version=2, members="[10000001]", ready_guests="invalid"))
-        repository.update(replace(
-            room, version=2, status="playing", match_id="test-match", game_state='{"finished":false}',
-        ))
+        start = replace(
+            room, version=2, status="playing", match_id="test-match", game_state='{"words":["사과"],"turn":1}',
+        )
+        repository.update(start)
+
+        current = replace(start, version=3)
+        next_turn = replace(current, game_state='{"words":["사과","과자"],"turn":2}')
+        repository.update_game(current, next_turn)
+        repository.update_game(replace(current, version=4), next_turn)
+        repository.update_game(replace(next_turn, version=4), replace(next_turn, status="finished"))
 
     test = Path(__file__).resolve().parents[3] / "infra/deploy/web/test-d1-batch.mjs"
     subprocess.run(["node", test], input=json.dumps(requests), text=True, cwd=tmp_path,

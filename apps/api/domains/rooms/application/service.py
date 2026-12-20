@@ -5,7 +5,7 @@ from enum import Enum, auto
 from domains.games.domain import GameStateValidationError, PlayerAction, TurnDeadline
 from domains.games.registry import GameRegistry
 from domains.rooms.application.mapper import RoomRestoreError, restore_room, room_record
-from domains.rooms.application.repository import RoomRepository
+from domains.rooms.application.repository import RoomRecord, RoomRepository
 from domains.rooms.domain.errors import RoomNotFoundError, RoomVersionConflictError
 from domains.rooms.domain.room import KEEP_PASSWORD, Room, RoomStatus
 from domains.transaction import Transaction
@@ -53,6 +53,14 @@ class RoomService:
             room.leave(user_id)
         return room
 
+    def expire_finished(self, room_id: str, users: list[int]) -> bool:
+        with self._edit(room_id) as room:
+            if room.status != RoomStatus.FINISHED or not set(users).issubset(room.members):
+                return False
+            for user in users:
+                room.leave(user)
+        return True
+
     def set_ready(self, room_id: str, user_id: int, ready: bool) -> None:
         with self._edit(room_id) as room:
             room.set_ready(user_id, ready)
@@ -65,6 +73,21 @@ class RoomService:
         with self._edit(room_id) as room:
             room.start(user_id)
         return room
+
+    def prepare_saved_action(
+        self, record: RoomRecord, current: Room, action: PlayerAction,
+    ) -> tuple[Room, RoomRecord] | None:
+        room = current.copy_for_action()
+        if not room.apply_action(action):
+            return None
+
+        updated = room_record(room, record.version)
+        try:
+            restore_room(updated, self.games)
+        except RoomRestoreError as exc:
+            raise GameStateValidationError("저장할 판을 복원할 수 없습니다.") from exc
+
+        return room, updated
 
     def apply_action(self, room_id: str, action: PlayerAction | TurnDeadline) -> tuple[Room, ActionResult]:
         with self._edit(room_id) as room:

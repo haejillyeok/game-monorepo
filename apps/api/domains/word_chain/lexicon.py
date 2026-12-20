@@ -1,9 +1,11 @@
-import gzip
-from collections import defaultdict
+import atexit
+import sqlite3
+from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
 
-with gzip.open(Path(__file__).with_name("nouns.txt.gz"), "rt", encoding="utf-8") as source:
-    NOUNS = frozenset(source.read().splitlines())
+from domains.word_chain.noun_index import INDEX, build_index
 
 ROUNDS = 8
 MAX_PLAYERS = 4
@@ -30,37 +32,51 @@ def starting_letters(letter: str) -> tuple[str, ...]:
     return letter, chr(ord(letter) + offset)
 
 
-def _continuations():
-    by_initial = defaultdict(list)
-    for word in NOUNS:
-        by_initial[word[0]].append(word)
+def _open_index():
+    path = INDEX
+    if not path.exists():
+        # 개발 환경에서는 프로세스별 임시 색인을 한 번만 생성한다.
+        directory = TemporaryDirectory()
+        atexit.register(directory.cleanup)
+        path = Path(directory.name) / INDEX.name
+        build_index(path)
 
-    # 원래 글자로 시작하는 명사가 없어도 두음법칙으로 이어질 수 있다.
-    starts = {
-        last: [word for first in starting_letters(last) for word in by_initial.get(first, ())]
-        for last in {word[-1] for word in NOUNS}
-    }
-
-    # 이 집합 안에서는 최대 32턴을 모두 써도 다음 단어가 남는다.
-    safe = set(starts)
-    while True:
-        narrowed = {
-            letter for letter in safe
-            if sum(word[-1] in safe for word in starts[letter]) > ROUNDS * MAX_PLAYERS
-        }
-        if narrowed == safe:
-            break
-        safe = narrowed
-    if not safe:
-        raise ValueError("끝말잇기를 계속할 수 있는 단어가 부족합니다.")
-    return safe, {letter: words for letter, words in starts.items() if letter not in safe}
+    db = sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True, check_same_thread=False)
+    db.execute("PRAGMA cache_size = -128")
+    atexit.register(db.close)
+    return db
 
 
-SAFE, STARTS = _continuations()
+_index_lock = Lock()
+_index = None
+
+
+def _lookup(sql: str, value: str):
+    global _index
+    with _index_lock:
+        if _index is None:
+            _index = _open_index()
+        return _index.execute(sql, (value,)).fetchall()
+
+
+@lru_cache(maxsize=512)
+def is_noun(word: str) -> bool:
+    return bool(_lookup("SELECT 1 FROM nouns WHERE word = ?", word))
+
+
+@lru_cache(maxsize=1024)
+def _safe(letter: str) -> bool:
+    return bool(_lookup("SELECT 1 FROM safe WHERE letter = ?", letter))
+
+
+def _candidates(letter: str):
+    for first in starting_letters(letter):
+        for word, in _lookup("SELECT word FROM nouns WHERE word GLOB ?", first + "*"):
+            yield word
 
 
 def can_continue(word: str, used: tuple[str, ...]) -> bool:
-    if word[-1] in SAFE:
+    if _safe(word[-1]):
         return True
 
     # 도중에 같은 글자로 돌아오는 경로는 생략해도 도달 가능한 글자는 같다.
@@ -68,11 +84,11 @@ def can_continue(word: str, used: tuple[str, ...]) -> bool:
     pending = [word[-1]]
     seen = set(pending)
     while pending:
-        for candidate in STARTS.get(pending.pop(), ()):
+        for candidate in _candidates(pending.pop()):
             if candidate in unavailable:
                 continue
             last = candidate[-1]
-            if last in SAFE:
+            if _safe(last):
                 return True
             if last not in seen:
                 seen.add(last)
@@ -83,7 +99,7 @@ def can_continue(word: str, used: tuple[str, ...]) -> bool:
 def rejection(word: str, used: tuple[str, ...]) -> tuple[str, int] | None:
     if word in used:
         return "이미 사용한 단어예요", -10
-    if word not in NOUNS:
+    if not is_noun(word):
         return "사전에 없는 명사예요", -5
     if used:
         letters = starting_letters(used[-1][-1])

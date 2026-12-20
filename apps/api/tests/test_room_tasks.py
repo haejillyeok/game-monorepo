@@ -1,7 +1,7 @@
 import asyncio
 from threading import Event
 
-from bootstrap.room_tasks import RoomTaskManager
+from bootstrap.room_tasks import RoomTask, RoomTaskManager
 from domains.rooms.application.recovery import PendingMembership
 
 
@@ -133,19 +133,18 @@ def test_overdue_member_is_processed_despite_connection_changes(monkeypatch):
     async def scenario():
         manager = RoomTaskManager()
         presence = manager.presence
-        schedule = presence.schedule
+        read_schedule = RoomTask.read_schedule
         checks = []
         processed = []
 
-        def changing_schedule(room_id):
-            snapshot = schedule(room_id)
+        async def changing_schedule(task):
+            room_id = task.room_id
+            snapshot = await read_schedule(task)
             checks.append(room_id)
             if len(checks) <= 10:
                 with presence.lock(room_id):
                     presence.attach((room_id, 2), lambda: None)
-                notified = Event()
-                manager.loop.call_soon_threadsafe(notified.set)
-                assert notified.wait(1)
+                await asyncio.sleep(0)
             return snapshot
 
         def process(*args):
@@ -153,7 +152,7 @@ def test_overdue_member_is_processed_despite_connection_changes(monkeypatch):
             with presence.lock("room"):
                 presence.forget(("room", 1))
 
-        monkeypatch.setattr(presence, "schedule", changing_schedule)
+        monkeypatch.setattr(RoomTask, "read_schedule", changing_schedule)
         monkeypatch.setattr("bootstrap.presence.run_work", process)
         try:
             presence.expect(("room", 1), deadline=0)

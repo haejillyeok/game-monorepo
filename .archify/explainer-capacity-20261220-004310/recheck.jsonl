@@ -1,0 +1,1 @@
+{"rooms": 100, "delay_ms": null, "pause": 0.25, "started": 100, "finished": 100, "overlap_s": 13.55, "seconds": 16.5, "cpu_pct": 112.9, "peak_mib": 189.2, "errors": {}, "http_count": 3200, "http_p95": 408.9, "all_count": 3200, "all_p95": 486.1}

@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields, is_dataclass, replace
+from functools import lru_cache
 from math import isfinite
 from typing import Protocol
 from uuid import uuid4
@@ -37,6 +38,11 @@ class EventKey:
             raise ValueError("참가자 ID가 잘못되었습니다.")
         if not isinstance(self.request_id, str) or not self.request_id.strip() or len(self.request_id) > 128:
             raise ValueError("행동 요청 ID는 1~128자로 지정해야 합니다.")
+
+
+@lru_cache(maxsize=1024, typed=True)
+def _restored_key(source: str, user_id: int, request_id: str) -> EventKey:
+    return EventKey(source, user_id, request_id)
 
 
 @dataclass(frozen=True)
@@ -120,12 +126,16 @@ class GameData(dict):
         raise GameRestoreError(f"필수 게임 상태 필드가 없습니다. {key}")
 
 
+SCALARS = frozenset((str, int, float, bool, bytes, type(None)))
+
+
 def _require_immutable(value: object):
-    if value is None or type(value) in (str, int, float, bool, bytes):
-        return
     if type(value) in (tuple, frozenset):
         for item in value:
-            _require_immutable(item)
+            if type(item) not in SCALARS:
+                _require_immutable(item)
+        return
+    if type(value) in SCALARS:
         return
     if is_dataclass(value) and not isinstance(value, type) and type(value).__dataclass_params__.frozen:
         for field in fields(value):
@@ -184,12 +194,10 @@ class GameSession:
             if not isinstance(raw, list) or len(raw) != 3:
                 raise GameRestoreError("처리한 요청의 식별자가 올바르지 않습니다.")
             try:
-                key = EventKey(*raw)
-            except ValueError as exc:
+                key = _restored_key(*raw)
+            except (TypeError, ValueError) as exc:
                 raise GameRestoreError("처리한 요청의 식별자가 올바르지 않습니다.") from exc
 
-            if key in processed:
-                raise GameRestoreError("중복된 처리 기록입니다.")
             if key.source == "departure":
                 if key.request_id != "leave" or key.user_id in members:
                     raise GameRestoreError("이탈 기록과 현재 참가자가 일치하지 않습니다.")
@@ -197,6 +205,8 @@ class GameSession:
                 raise GameRestoreError("알 수 없는 이벤트 종류입니다.")
             processed.add(key)
 
+        if len(processed) != len(actions):
+            raise GameRestoreError("중복된 처리 기록입니다.")
         return frozenset(processed)
 
     def dump(self) -> dict[str, object]:
@@ -204,7 +214,7 @@ class GameSession:
             "session_version": 1,
             "state": self.state.dump(),
             "processed": [
-                [key.source, key.user_id, key.request_id] for key in sorted(self.processed)
+                list(key) for key in sorted((k.source, k.user_id, k.request_id) for k in self.processed)
             ],
         }
 

@@ -8,6 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from storage.async_batch import AsyncBatch
+from storage.batch import BatchUncertain
 from storage.database import get_engine
 
 
@@ -15,15 +17,22 @@ def send_d1(path, http_request, **kwargs):
     payload = json.loads(http_request.content)
     if str(http_request.url) == "http://d1.internal/batch":
         assert payload["database"] == "database"
+        statements = payload["batch"]
+        if "sharedSql" in payload:
+            assert payload["individual"] is True
+            statements = [{"sql": payload["sharedSql"], "params": params} for params in statements]
         try:
             with sqlite3.connect(path) as db:
                 db.execute("PRAGMA foreign_keys = ON")
                 rows = [
                     db.execute(item["sql"], item["params"]).fetchall()
-                    for item in payload["batch"]
+                    for item in statements
                 ]
         except sqlite3.Error:
             return httpx.Response(500, request=http_request)
+        if payload.get("individual") is True:
+            result = {"results": [bool(row) for row in rows], "sharedSql": True}
+            return httpx.Response(200, request=http_request, json=result)
         return httpx.Response(200, request=http_request, json={"written": bool(rows[0])})
 
     assert http_request.url.path.endswith("/accounts/account/d1/database/database/raw")
@@ -60,6 +69,14 @@ def engine(request, tmp_path, monkeypatch):
         monkeypatch.setenv("DATABASE_ID", "database")
         monkeypatch.setenv("D1_API_TOKEN", "token")
 
+        async def post(self, payload):
+            request = httpx.Request("POST", self.url, json=payload)
+            response = send_d1(path, request)
+            if response.status_code != 200:
+                raise BatchUncertain()
+            return response.json()
+
+        monkeypatch.setattr(AsyncBatch, "post", post)
         monkeypatch.setattr(httpx.Client, "send", staticmethod(partial(send_d1, path)))
 
     engine = get_engine()

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 268" font-family="system-ui,sans-serif"><rect width="920" height="268" rx="14" fill="#f5f8fc"/>
+<text x="24" y="39" fill="#162e42" font-size="22" font-weight="600">lite   /   10개 객실 제출 P95</text>
+<text x="360" y="39" fill="#aa4213" font-size="18" font-weight="600">목표 500ms</text>
+<text x="715" y="39" fill="#162e42" font-size="18" font-weight="600">완주</text>
+<text x="805" y="39" fill="#162e42" font-size="18" font-weight="600">최대 메모리</text>
+<text x="22" y="88" fill="#162e42" font-size="18" font-weight="600">이전</text>
+<rect x="102" y="71" width="437.9" height="20" rx="3" fill="#647788"/>
+<text x="552" y="88" fill="#647788" font-size="18" font-weight="600">3,652ms</text>
+<text x="715" y="88" fill="#162e42" font-size="18" font-weight="600">10/10</text>
+<text x="805" y="88" fill="#162e42" font-size="18" font-weight="600">117.0MiB</text>
+<text x="22" y="136" fill="#162e42" font-size="18" font-weight="600">1회차</text>
+<rect x="102" y="119" width="389.0" height="20" rx="3" fill="#006c61"/>
+<text x="503" y="136" fill="#006c61" font-size="18" font-weight="600">3,243ms</text>
+<text x="715" y="136" fill="#162e42" font-size="18" font-weight="600">10/10</text>
+<text x="805" y="136" fill="#162e42" font-size="18" font-weight="600">116.0MiB</text>
+<text x="22" y="184" fill="#162e42" font-size="18" font-weight="600">2회차</text>
+<rect x="102" y="167" width="425.0" height="20" rx="3" fill="#006c61"/>
+<text x="539" y="184" fill="#006c61" font-size="18" font-weight="600">3,544ms</text>
+<text x="715" y="184" fill="#162e42" font-size="18" font-weight="600">10/10</text>
+<text x="805" y="184" fill="#162e42" font-size="18" font-weight="600">118.4MiB</text>
+<text x="22" y="232" fill="#162e42" font-size="18" font-weight="600">3회차</text>
+<rect x="102" y="215" width="450.0" height="20" rx="3" fill="#006c61"/>
+<text x="564" y="232" fill="#006c61" font-size="18" font-weight="600">3,752ms</text>
+<text x="715" y="232" fill="#162e42" font-size="18" font-weight="600">10/10</text>
+<text x="805" y="232" fill="#162e42" font-size="18" font-weight="600">118.4MiB</text>
+<path d="M162.0 55V248" stroke="#aa4213" stroke-width="2" stroke-dasharray="5 4"/></svg>

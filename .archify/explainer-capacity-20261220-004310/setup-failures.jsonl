@@ -1,0 +1,2 @@
+{"phase":"startup","limit_seconds":90,"cpu_at_start":0.0625,"error":"TimeoutError"}
+{"phase":"ready","rooms":5,"prepare_batch":5,"limit_seconds":12,"error":"ReadTimeout"}

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 303" role="img" font-family="system-ui,sans-serif"><title>lite 10개 객실 제출 P95</title><rect width="920" height="303" rx="14" fill="#f5f8fc"/>
+<text x="23" y="37" fill="#162e42" font-size="22" font-weight="600">lite 10개 객실 제출 P95</text>
+<text x="515" y="37" fill="#647788" font-size="18" font-weight="600">변경 전</text>
+<text x="618" y="37" fill="#006c61" font-size="18" font-weight="600">변경 후</text>
+<text x="738" y="37" fill="#aa4213" font-size="18" font-weight="600">목표 500ms</text>
+<text x="23" y="94" fill="#162e42" font-size="18" font-weight="600">1회</text>
+<rect x="205" y="65" width="446.0" height="18" rx="3" fill="#647788"/>
+<text x="662" y="80" fill="#647788" font-size="18" font-weight="600">572.7ms</text>
+<rect x="205" y="92" width="421.1" height="18" rx="3" fill="#006c61"/>
+<text x="637" y="107" fill="#006c61" font-size="18" font-weight="600">540.7ms</text>
+<text x="802" y="94" fill="#162e42" font-size="18" font-weight="600">-5.6%</text>
+<text x="23" y="170" fill="#162e42" font-size="18" font-weight="600">2회</text>
+<rect x="205" y="141" width="434.8" height="18" rx="3" fill="#647788"/>
+<text x="651" y="156" fill="#647788" font-size="18" font-weight="600">558.3ms</text>
+<rect x="205" y="168" width="431.0" height="18" rx="3" fill="#006c61"/>
+<text x="647" y="183" fill="#006c61" font-size="18" font-weight="600">553.4ms</text>
+<text x="802" y="170" fill="#162e42" font-size="18" font-weight="600">-0.9%</text>
+<text x="23" y="246" fill="#162e42" font-size="18" font-weight="600">3회</text>
+<rect x="205" y="217" width="425.1" height="18" rx="3" fill="#647788"/>
+<text x="641" y="232" fill="#647788" font-size="18" font-weight="600">545.8ms</text>
+<rect x="205" y="244" width="352.3" height="18" rx="3" fill="#006c61"/>
+<text x="605" y="259" fill="#006c61" font-size="18" font-weight="600">452.4ms</text>
+<text x="802" y="246" fill="#162e42" font-size="18" font-weight="600">-17.1%</text>
+<path d="M594.4 53V288" stroke="#aa4213" stroke-width="2" stroke-dasharray="5 4"/>
+</svg>
