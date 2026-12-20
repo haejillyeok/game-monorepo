@@ -432,11 +432,16 @@ def test_quick_join_skips_uncertain_expiry_but_not_uncertain_join(client, monkey
 @pytest.mark.parametrize("committed", [True, False])
 @pytest.mark.parametrize("fail_read", [True, False])
 def test_quick_retry_waits_for_previous_join(client, engine, monkeypatch, committed, fail_read):
-    first, second = create(client), create(client)
-    client.post("/api/v1/users")
     presence = client.app_state["presence"]
-    now = 100
+    now = 0
     presence.clock = lambda: now
+    first, second = create(client), create(client)
+    # 입장 결과를 확인하는 동안 두 후보의 방장은 접속을 유지한다.
+    for room_id in (first, second):
+        with presence.lock(room_id):
+            presence.attach((room_id, 10000000), lambda: None)
+    client.post("/api/v1/users")
+
     original = httpx.Client.send
     writes = []
     failed = []
