@@ -33,7 +33,9 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 ## 로컬 게임 부하 테스트
 
-[부하 테스트 결과와 실행 방법](docs/load-test.md) | [Archify HTML](.archify/explainer-capacity-20261220-004310/capacity.html) | [측정 데이터](.archify/explainer-capacity-20261220-004310)
+[서버 최적화 요약](docs/optimization.md) | [최적화 보고서 HTML 다운로드](.archify/explainer-optimization-20261220-151856/optimization.html?raw=true)
+
+[부하 테스트 결과와 실행 방법](docs/load-test.md) | [부하 테스트 HTML](.archify/explainer-capacity-20261220-004310/capacity.html) | [측정 데이터](.archify/explainer-capacity-20261220-004310)
 
 ## 사용자 분기 흐름도
 
