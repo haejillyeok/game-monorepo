@@ -259,3 +259,28 @@ def test_overlapping_quick_join_is_rejected_before_candidate_lookup(client, engi
     with presence.lock(first):
         presence.attach((first, 10000001), lambda: None)
     assert join() == second
+
+
+def test_socket_holds_original_lock_until_disconnect(monkeypatch):
+    from domains.rooms.application.presence import RoomListener
+
+    presence = RoomPresence()
+    key = "room", 1
+    presence.expect(key)
+    token = RoomListener(lambda: None, lambda callback: callback())
+    lock = presence.lock("room")
+    weak = ref(lock)
+    assert presence.confirm_connection(key, presence.get(key), token)
+    assert token.room_lock is lock
+
+    with monkeypatch.context() as patch:
+        def unexpected_lookup(room_id):
+            pytest.fail("연결 중 객실 잠금을 다시 조회했습니다.")
+
+        patch.setattr(presence, "lock", unexpected_lookup)
+        with lock:
+            assert presence.cached_game_frame(key, token, lambda _: None) is None
+
+    presence.detach(key, token)
+    del token, lock
+    assert weak() is None

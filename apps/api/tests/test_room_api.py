@@ -288,3 +288,56 @@ def test_deadline_waits_for_received_submission(players, monkeypatch, offset, wo
     assert state["remaining_ms"] == 10000
     current = next(job for job in presence.schedule(room_id) if job.kind == "game")
     assert current.game_deadline == state["deadline"] == processed_at + 10
+
+
+@pytest.mark.parametrize("inactive", [False, True])
+def test_word_submission_checks_account_in_cached_write(players, engine, monkeypatch, inactive):
+    from sqlalchemy import text
+    from bootstrap.connections import snapshot
+
+    host, guest = players
+    room_id = host.post(ROOMS, json={"name": "활성 계정"}).json()["data"]["id"]
+    url = f"{ROOMS}/{room_id}"
+    assert guest.post(f"{url}/join").status_code == 204
+    assert guest.put(f"{url}/ready", json={"ready": True}).status_code == 204
+    assert host.post(f"{url}/start").status_code == 204
+
+    presence = host.app_state["presence"]
+    key = room_id, 10000000
+
+    def token():
+        pass
+
+    presence.attach(key, token)
+    match = snapshot(presence, key, token).game.match_id
+    if inactive:
+        with engine.begin() as db:
+            db.execute(text("UPDATE users SET deleted_at=CURRENT_TIMESTAMP WHERE id=10000000"))
+    else:
+        def fail_read(*args):
+            pytest.fail("정상 제출은 갱신 조건에서 계정을 검사해야 한다.")
+
+        monkeypatch.setattr(SQLUserRepository, "find_by_id", fail_read)
+
+    body = {"match_id": match, "turn": 0, "word": "사과", "request_id": "first"}
+    response = host.post(f"{url}/words", json=body)
+    if inactive:
+        assert_error(response, 401, "USER_SESSION_REQUIRED")
+    else:
+        assert response.status_code == 204
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT json_extract(game_state, '$.state.turn') FROM rooms")) == int(not inactive)
+
+
+def test_word_route_keeps_schema_auth_and_method_checks(engine):
+    path = ROOMS + "/{room_id}/words"
+    route = app.openapi()["paths"][path]
+    assert set(route) == {"post"}
+    assert set(route["post"]["responses"]) == {"204", "401", "404", "409", "422", "500"}
+    assert str(app.url_path_for("submit_word", room_id="room")) == f"{ROOMS}/room/words"
+
+    body = {"match_id": "m", "turn": 0, "word": "사과", "request_id": "first"}
+    with TestClient(app) as client:
+        url = path.format(room_id="room")
+        assert_error(client.get(url), 405, "METHOD_NOT_ALLOWED")
+        assert_error(client.post(url, json=body), 401, "USER_SESSION_REQUIRED")

@@ -2,7 +2,7 @@
 
 Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
 
-[사용자 분기 흐름도](#사용자-분기-흐름도) | [데이터베이스 ERD](#데이터베이스-erd) | [결정 기록](#결정-기록)
+[사용자 분기 흐름도](#사용자-분기-흐름도) | [데이터베이스 ERD](#데이터베이스-erd) | [게임 부하 테스트](#로컬-게임-부하-테스트) | [결정 기록](#결정-기록)
 
 ## 로컬 실행
 
@@ -30,6 +30,10 @@ make dev
 이미 적용한 [초기 SQL](db/migrations/0001_initial.sql)은 수정해도 다시 실행되지 않습니다. 스키마가 다르면 개발 서버와 Docker Compose를 종료한 뒤 `make reset-local-db`를 실행하세요. 이전 데이터는 출력된 `.bak` 파일에 남습니다.
 
 API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
+
+## 로컬 게임 부하 테스트
+
+[부하 테스트 결과와 실행 방법](docs/load-test.md) | [Archify HTML](.archify/explainer-capacity-20261220-004310/capacity.html) | [측정 데이터](.archify/explainer-capacity-20261220-004310)
 
 ## 사용자 분기 흐름도
 

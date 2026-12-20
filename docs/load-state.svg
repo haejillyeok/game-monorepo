@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 308" font-family="system-ui,sans-serif"><rect width="920" height="308" rx="14" fill="#f5f8fc"/>
+<text x="22" y="37" fill="#162e42" font-size="22" font-weight="600">lite   /   10개 객실 제출 P95</text>
+<text x="400" y="37" fill="#647788" font-size="18" font-weight="600">변경 전</text>
+<text x="500" y="37" fill="#006c61" font-size="18" font-weight="600">변경 후</text>
+<text x="620" y="37" fill="#aa4213" font-size="18" font-weight="600">목표 500ms</text>
+<text x="22" y="103" fill="#162e42" font-size="18" font-weight="600">1회</text>
+<rect x="85" y="74" width="475.4" height="19" rx="3" fill="#647788"/>
+<text x="571" y="91" fill="#647788" font-size="18" font-weight="600">3,243ms</text>
+<rect x="85" y="102" width="257.7" height="19" rx="3" fill="#006c61"/>
+<text x="354" y="119" fill="#006c61" font-size="18" font-weight="600">1,758ms</text>
+<text x="802" y="103" fill="#162e42" font-size="18" font-weight="600">-46%</text>
+<text x="22" y="182" fill="#162e42" font-size="18" font-weight="600">2회</text>
+<rect x="85" y="153" width="519.5" height="19" rx="3" fill="#647788"/>
+<text x="615" y="170" fill="#647788" font-size="18" font-weight="600">3,544ms</text>
+<rect x="85" y="181" width="269.8" height="19" rx="3" fill="#006c61"/>
+<text x="366" y="198" fill="#006c61" font-size="18" font-weight="600">1,840ms</text>
+<text x="802" y="182" fill="#162e42" font-size="18" font-weight="600">-48%</text>
+<text x="22" y="261" fill="#162e42" font-size="18" font-weight="600">3회</text>
+<rect x="85" y="232" width="550.0" height="19" rx="3" fill="#647788"/>
+<text x="646" y="249" fill="#647788" font-size="18" font-weight="600">3,752ms</text>
+<rect x="85" y="260" width="270.6" height="19" rx="3" fill="#006c61"/>
+<text x="367" y="277" fill="#006c61" font-size="18" font-weight="600">1,846ms</text>
+<text x="802" y="261" fill="#162e42" font-size="18" font-weight="600">-51%</text>
+<path d="M158.3 55V289" stroke="#aa4213" stroke-width="2" stroke-dasharray="5 4"/></svg>

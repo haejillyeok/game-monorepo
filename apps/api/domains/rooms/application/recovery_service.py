@@ -49,6 +49,11 @@ class RoomRecoveryService:
             self.presence.schedule_game(room_id, room.session)
         return room
 
+    def defer_departures_locked(self, keys: list[Membership]):
+        deadline = self.presence.clock() + CONNECT_SECONDS
+        for key in keys:
+            self.state.mark_pending(key, PendingMembership(False, deadline))
+
     def confirm_membership_locked(
         self, key: Membership, uncertain: RoomWriteUncertain, *, entering: bool, quick: bool,
     ):
@@ -97,10 +102,13 @@ class RoomRecoveryService:
         if previous and record.version > previous.version:
             self.presence.notify(room_id)
 
-        deadline = self.presence.clock() + CONNECT_SECONDS
-        self.state.register_update(room_id, PendingUpdate(record.version, deadline))
+        self.defer_update_locked(room_id, record.version)
         if self.check_update_locked(room_id) != expected:
             raise uncertain
+
+    def defer_update_locked(self, room_id: str, version: int):
+        deadline = self.presence.clock() + CONNECT_SECONDS
+        self.state.register_update(room_id, PendingUpdate(version, deadline))
 
     def check_update_locked(self, room_id: str) -> RoomRecord | None:
         pending = self.state.pending_update(room_id)

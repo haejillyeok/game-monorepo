@@ -1,0 +1,12 @@
+{"round": 1, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 9.256}
+{"round": 1, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.718}
+{"round": 2, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.458}
+{"round": 2, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 9.438}
+{"round": 3, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 9.074}
+{"round": 3, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.56}
+{"round": 4, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.444}
+{"round": 4, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 8.768}
+{"round": 5, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 8.909}
+{"round": 5, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.691}
+{"round": 6, "client": "batch_http", "requests": 100, "body_bytes": 7347, "cpu_ms": 4.453}
+{"round": 6, "client": "aiohttp", "requests": 100, "body_bytes": 7347, "cpu_ms": 9.264}

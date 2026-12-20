@@ -6,12 +6,16 @@ from domains.users.application.repository import UserRecord
 from domains.users.infrastructure.models import UserRow
 
 
+ACTIVE_USER = text("SELECT id, display_name, tag FROM users WHERE id = :id AND deleted_at IS NULL")
+
+
 class SQLUserRepository:
     def __init__(self, session: Session):
         self.session = session
 
     def find_by_id(self, user_id: int) -> UserRecord | None:
-        return self._find(UserRow.id == user_id)
+        row = self.session.execute(ACTIVE_USER, {"id": user_id}).first()
+        return UserRecord(*row) if row else None
 
     def find_by_ids(self, user_ids: tuple[int, ...]) -> list[UserRecord]:
         stmt = select(UserRow).where(UserRow.id.in_(user_ids), UserRow.deleted_at.is_(None))

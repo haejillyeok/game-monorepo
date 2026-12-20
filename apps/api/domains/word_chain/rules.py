@@ -1,4 +1,5 @@
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import dataclass, fields, replace
+from functools import lru_cache
 from random import sample
 from time import time
 
@@ -41,18 +42,27 @@ class WordChainState:
     def seat(self) -> int:
         return self.turn % len(self.players)
 
-    def advance(self, now: float) -> "WordChainState":
+    def advance(
+        self, now: float, *, scores: tuple[int, ...] | None = None,
+        message: str | None = None, words: tuple[str, ...] | None = None,
+    ) -> "WordChainState":
         end = ROUNDS * len(self.players)
         turn = self.turn + 1
         while turn < end and self.players[turn % len(self.players)] not in self.active:
             turn += 1
-        return replace(self, turn=turn, next_deadline=now + SECONDS if turn < end else None, attempts=0)
+        return replace(
+            self, turn=turn, next_deadline=now + SECONDS if turn < end else None, attempts=0,
+            scores=self.scores if scores is None else scores,
+            message=self.message if message is None else message,
+            words=self.words if words is None else words,
+        )
 
     def apply(self, event: GameEvent | TurnDeadline) -> "WordChainState":
         deadline = self.next_deadline
         if deadline is None:
             return self
-        player = self.players[self.seat]
+        seat = self.seat
+        player = self.players[seat]
         if isinstance(event, PlayerLeft):
             state = replace(self, active=event.remaining)
             if len(event.remaining) == 1:
@@ -71,26 +81,25 @@ class WordChainState:
         else:
             raise ValueError("지원하지 않는 끝말잇기 이벤트입니다.")
 
-        scores = list(self.scores)
-        scores[self.seat] += points
-        message = f"{self.roles[self.seat]} / {reason} {points:+d}점"
-        state = replace(self, scores=tuple(scores), message=message, attempts=self.attempts + 1)
+        scores = self.scores[:seat] + (self.scores[seat] + points,) + self.scores[seat + 1:]
+        message = f"{self.roles[seat]} / {reason} {points:+d}점"
 
         if isinstance(event, TurnDeadline):
             # 마감 이벤트 생성 후 객실을 복원하는 시간은 다음 턴에서 빼지 않는다.
-            return state.advance(max(event.now, time()))
+            return self.advance(max(event.now, time()), scores=scores, message=message)
         if points <= 0:
-            return state
+            return replace(self, scores=scores, message=message, attempts=self.attempts + 1)
 
-        state = replace(state, words=self.words + (event.word,))
-        return state.advance(time())
+        return self.advance(time(), scores=scores, message=message, words=self.words + (event.word,))
 
     def dump(self) -> dict[str, object]:
-        data = asdict(self)
-        del data["present"]
-        return data
+        # 저장 필드는 모두 불변 값이다. JSON 변환 전에 튜플을 복사할 필요가 없다.
+        return {name: getattr(self, name) for name in STORED_FIELDS}
 
     def view(self, user_id: int) -> dict[str, object]:
+        return self.public_view()
+
+    def public_view(self) -> dict[str, object]:
         present = self.present or self.active
         seats = [self.players.index(uid) for uid in self.active]
         return {
@@ -112,6 +121,15 @@ class WordChainState:
 
 
 STORED_FIELDS = {field.name for field in fields(WordChainState)} - {"present"}
+
+
+@lru_cache(maxsize=256)
+def _valid_chain(words: tuple[str, ...]) -> bool:
+    # 판정은 앞선 단어의 순서에만 의존한다. 한 판은 최대 32단어다.
+    if not words:
+        return True
+    previous = words[:-1]
+    return _valid_chain(previous) and rejection(words[-1], previous) is None
 
 
 class WordChainRules:
@@ -183,8 +201,6 @@ class WordChainRules:
         if not isinstance(state.message, str) or len(state.message) > 100:
             return False
 
-        # 각 단어를 판정할 때는 그 뒤에 나온 단어도 아직 사용할 수 있었다.
-        return len(state.words) <= state.turn and all(
-            isinstance(word, str) and rejection(word, state.words[:index]) is None
-            for index, word in enumerate(state.words)
-        )
+        if len(state.words) > state.turn or not all(type(word) is str for word in state.words):
+            return False
+        return _valid_chain(state.words)

@@ -9,14 +9,14 @@ from domains.rooms.application.presence import RoomPresence, RoomWork
 from storage.database import get_engine
 
 
-def get_room_presence(request: Request) -> RoomPresence:
+async def get_room_presence(request: Request) -> RoomPresence:
     return request.state.presence
 
 
 RoomPresenceDependency = Annotated[RoomPresence, Depends(get_room_presence)]
 
 
-def get_coordinator(rooms: RoomServiceDependency, presence: RoomPresenceDependency) -> RoomCoordinator:
+async def get_coordinator(rooms: RoomServiceDependency, presence: RoomPresenceDependency) -> RoomCoordinator:
     return RoomCoordinator(rooms, presence)
 
 

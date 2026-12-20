@@ -35,12 +35,21 @@ class RoomTask:
             if not self.stopping:
                 await self._wait(delay)
 
+    async def read_schedule(self):
+        lock = self.presence.lock(self.room_id)
+        if not lock.acquire(blocking=False):
+            return await asyncio.to_thread(self.presence.schedule, self.room_id)
+        try:
+            return self.presence.schedule_locked(self.room_id)
+        finally:
+            lock.release()
+
     async def run_ready(self) -> float | None:
         """현재 처리할 작업을 실행하고 다음 대기 시간을 반환한다."""
         while not self.stopping:
             self.changed.clear()
             try:
-                schedule = await asyncio.to_thread(self.presence.schedule, self.room_id)
+                schedule = await self.read_schedule()
             except Exception:
                 logger.exception("객실 기한 조회 실패. id=%s", self.room_id)
                 return RETRY_SECONDS

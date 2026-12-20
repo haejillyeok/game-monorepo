@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from functools import partial
+
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from bootstrap.auth import CurrentUser
 from bootstrap.presence import CoordinatorDependency
 from bootstrap.responses import SuccessResponse, error_responses
 from bootstrap.rooms import RoomQueryDependency
+from bootstrap.words import WordSubmission, WordSubmissionDependency, word_submission
 from domains.rooms.application.query import RoomDetail
 from domains.rooms.application.repository import RoomSummary
 from domains.rooms.domain.errors import RoomVersionConflictError
@@ -62,15 +66,57 @@ class WordRequest(RoomRequest):
     word: str = Field(min_length=2, max_length=32, pattern="^[가-힣]+$")
 
 
-@router.post("/{room_id}/words", status_code=204, responses=error_responses(404))
-def submit_word(
-    room_id: str, body: WordRequest, user: CurrentUser, rooms: CoordinatorDependency,
-) -> None:
+async def apply_word(room_id: str, body: WordRequest, submission: WordSubmission, confirmed=None):
     def action(received_at: float) -> SubmitWord:
-        return SubmitWord(body.match_id, user.id, received_at, body.request_id, body.turn, body.word)
+        return SubmitWord(body.match_id, submission.identity.user_id, received_at, body.request_id, body.turn, body.word)
 
-    if not rooms.apply_action(room_id, action):
+    if not await submission.submit(room_id, action, confirmed=confirmed):
         raise RoomVersionConflictError()
+
+
+class WordResponse(Response):
+    def __init__(self, request: Request, body: WordRequest):
+        super().__init__(status_code=204)
+        self.request = request
+        self.word = body
+
+    async def __call__(self, scope, receive, send):
+        confirmed = partial(super().__call__, scope, receive, send)
+        with word_submission(self.request) as submission:
+            await apply_word(self.request.path_params["room_id"], self.word, submission, confirmed)
+
+
+class WordRoute(APIRoute):
+    def get_route_handler(self):
+        default = super().get_route_handler()
+
+        async def handle(request: Request) -> Response:
+            # 일반 JSON 제출만 고정된 의존성을 직접 조립한다. 검증 오류 응답은 FastAPI에 맡긴다.
+            if (request.headers.get("content-type") != "application/json"
+                    or request.app.dependency_overrides or self.dependencies):
+                return await default(request)
+            try:
+                body = WordRequest.model_validate_json(await request.body())
+            except ValidationError:
+                return await default(request)
+
+            return WordResponse(request, body)
+
+        return handle
+
+
+async def submit_word(
+    room_id: str, body: WordRequest, submission: WordSubmissionDependency,
+) -> None:
+    await apply_word(room_id, body, submission)
+
+
+def register_word_route(target: APIRouter, prefix: str):
+    # 단어 제출은 중첩 라우터마다 같은 경로를 다시 찾지 않도록 한 번에 등록한다.
+    target.add_api_route(
+        prefix + "/rooms/{room_id}/words", submit_word, methods=["POST"], status_code=204,
+        tags=["rooms"], responses=error_responses(401, 404, 409, 422, 500), route_class_override=WordRoute,
+    )
 
 
 class ReadyRequest(RoomRequest):

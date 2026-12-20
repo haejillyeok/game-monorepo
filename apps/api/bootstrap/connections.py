@@ -36,7 +36,7 @@ async def room_connection(socket: WebSocket, key: Membership):
     loop = asyncio.get_running_loop()
     changed = asyncio.Event()
 
-    token = RoomListener(lambda: loop.call_soon_threadsafe(changed.set))
+    token = RoomListener(changed.set, loop.call_soon_threadsafe)
 
     expected = await asyncio.to_thread(prepare_connection, presence, key)
     if expected is None:

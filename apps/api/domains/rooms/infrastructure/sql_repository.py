@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from domains.rooms.application.repository import Candidate, RoomRecord, RoomSummary, RoomWriteUncertain
 from domains.rooms.domain.room import RoomStatus
+from storage.async_batch import AsyncBatch
 from storage.batch import BatchUncertain, execute_batch
 
 
@@ -39,6 +40,29 @@ AVAILABLE = f"""
 """
 JOINED = "EXISTS (SELECT 1 FROM room_members WHERE room_id = rooms.id AND user_id = :user_id)"
 PAGE = " ORDER BY created_at, rowid LIMIT :limit OFFSET :offset"
+
+
+UPDATE_GAME = text(f"""
+    UPDATE rooms SET game_state = substr(game_state, 1, :prefix) || :state,
+        status = :status, version = version + 1,
+        write_id = :write_id, updated_at = CURRENT_TIMESTAMP
+    WHERE id = :id AND version = :version AND deleted_at IS NULL
+      AND status = 'playing' AND match_id = :match_id AND game_type = :game_type
+      AND game_state = :previous AND {MEMBERS} = :members AND NOT {MISSING_PROFILE}
+    RETURNING 1
+""")
+
+
+def _shared_prefix(old: str, new: str) -> int:
+    # 두 JSON의 앞부분이 같은 만큼만 기존 열에서 복사한다. SQL의 substr은 문자 단위다.
+    low, high = 0, min(len(old), len(new))
+    while low < high:
+        middle = (low + high + 1) // 2
+        if old[:middle] == new[:middle]:
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 class SQLRoomRepository:
@@ -157,6 +181,35 @@ class SQLRoomRepository:
             RETURNING 1
         """)
         return self._write(stmt, record)
+
+    def update_game(self, previous: RoomRecord, updated: RoomRecord) -> bool:
+        params = self._game_params(previous, updated)
+        try:
+            return execute_batch(self.session, [UPDATE_GAME], params)
+        except BatchUncertain as exc:
+            raise RoomWriteUncertain(updated) from exc
+
+    @staticmethod
+    async def update_game_async(
+        previous: RoomRecord, updated: RoomRecord, *, database: str, batch: AsyncBatch,
+    ) -> bool:
+        params = SQLRoomRepository._game_params(previous, updated)
+        try:
+            return await batch.execute(database, UPDATE_GAME, params)
+        except BatchUncertain as exc:
+            raise RoomWriteUncertain(updated) from exc
+
+    @staticmethod
+    def _game_params(previous: RoomRecord, updated: RoomRecord) -> dict:
+        # 저장된 판과 참가자가 그대로일 때만 판 상태를 교체한다.
+        assert previous.game_state is not None and updated.game_state is not None
+        prefix = _shared_prefix(previous.game_state, updated.game_state)
+        return {
+            "id": previous.id, "version": previous.version, "match_id": previous.match_id,
+            "game_type": previous.game_type, "previous": previous.game_state, "members": previous.members,
+            "prefix": prefix, "state": updated.game_state[prefix:],
+            "status": updated.status, "write_id": uuid4().hex,
+        }
 
     def _write(self, stmt, record: RoomRecord) -> bool:
         # 버전 충돌로 첫 문장이 0행을 갱신해도 배치는 계속 실행된다.

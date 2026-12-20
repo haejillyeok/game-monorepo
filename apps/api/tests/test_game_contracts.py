@@ -16,6 +16,7 @@ from domains.rooms.application.coordinator import RoomCoordinator
 from domains.rooms.application.mapper import RoomRestoreError, restore_room, room_record
 from domains.rooms.application.presence import RoomPresence
 from domains.rooms.application.query import RoomQueryService
+from domains.rooms.application.repository import RoomWriteUncertain
 from domains.rooms.application.service import RoomService
 from domains.rooms.domain.errors import NotInRoomError, RoomFullError, RoomNotReadyError
 from domains.rooms.domain.room import Room, RoomStatus
@@ -505,3 +506,294 @@ def test_ordinary_type_error_during_restore_remains_a_programming_error():
 
     with pytest.raises(TypeError, match="implementation error"):
         GameSession.restore(Broken(), "match", (1,), {"count": 1})
+
+
+def test_committed_action_refreshes_views_without_snapshot_queries(engine, monkeypatch):
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = [users.create_guest().id for _ in range(2)]
+        rooms = RoomService(SQLRoomRepository(db), partial(transaction, db), GameRegistry(CounterRules()))
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("스냅샷", host, None)
+        coordinator.join(room.id, guest)
+        coordinator.start(room.id, host)
+
+        query = RoomQueryService(rooms, users, presence)
+        notices = []
+
+        def token():
+            notices.append(room.id)
+
+        for user in (host, guest):
+            presence.attach((room.id, user), token)
+        first = query.snapshot((room.id, host), token)
+        query.snapshot((room.id, guest), token)
+        notices.clear()
+        action = PlayerAction(first.game.match_id, host, 1, "first")
+        coordinator.apply_action(room.id, action)
+        coordinator.apply_action(room.id, action)
+        assert notices == [room.id, room.id]
+
+        def unexpected_read(*args):
+            pytest.fail("저장 직후 소켓 전송을 위해 DB를 다시 조회했습니다.")
+
+        monkeypatch.setattr(rooms, "find_by_id", unexpected_read)
+        monkeypatch.setattr(users, "find_by_ids", unexpected_read)
+        assert first.game.state["count"] == 0
+        for user, seat in ((host, "east"), (guest, "west")):
+            state = query.snapshot((room.id, user), token).game.state
+            assert state == {"count": 1, "seat": seat}
+
+
+def test_cached_action_reloads_a_newer_turn(engine):
+    with Session(engine) as db:
+        host = get_user_service(db).create_guest().id
+        rooms = RoomService(SQLRoomRepository(db), partial(transaction, db), GameRegistry(CounterRules()))
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("저장 경쟁", host, None)
+        coordinator.start(room.id, host)
+        key = room.id, host
+
+        def token():
+            pass
+
+        presence.attach(key, token)
+        query = RoomQueryService(rooms, get_user_service(db), presence)
+        first = query.snapshot(key, token)
+        match = first.game.match_id
+
+        # 다른 저장자가 같은 판을 먼저 변경해도 첫 요청을 잃어버리지 않는다.
+        rooms.apply_action(room.id, PlayerAction(match, host, 1, "prior"))
+        coordinator.apply_action(room.id, PlayerAction(match, host, 2, "later"))
+        assert query.snapshot(key, token).game.state["count"] == 2
+        assert rooms.find_by_id(room.id).session.state.count == 2
+
+
+@pytest.mark.parametrize("lost_response", [False, True])
+def test_finished_room_expires_together_in_one_write(engine, monkeypatch, lost_response):
+    now = 0
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = [users.create_guest().id for _ in range(2)]
+        repository = SQLRoomRepository(db)
+        rooms = RoomService(repository, partial(transaction, db), GameRegistry(ExampleRules()))
+        presence = RoomPresence(clock=lambda: now)
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("동시 만료", host, None)
+        coordinator.join(room.id, guest)
+        coordinator.start(room.id, host)
+        with rooms.transaction():
+            match = rooms.find_by_id(room.id).session.match_id
+        coordinator.apply_action(room.id, PlayerAction(match, host, 1, "finish"))
+
+        writes = []
+        update = repository.update
+
+        def save(record):
+            writes.append(record)
+            assert update(record)
+            if lost_response:
+                raise RoomWriteUncertain(record)
+            return True
+
+        monkeypatch.setattr(repository, "update", save)
+        now = 21
+        jobs = presence.schedule(room.id)
+        for job in jobs:
+            coordinator.process_work(room.id, job)
+        assert len(writes) == 1
+        assert writes[0].status == "closed"
+        if lost_response:
+            assert len(presence.recovery.pending_memberships(room.id)) == 2
+        else:
+            assert presence.schedule(room.id) is None
+            assert rooms.find_by_id(room.id) is None
+
+
+def test_finished_room_keeps_connected_player_and_can_rematch(engine):
+    class ThreePlayers(ExampleRules):
+        policy = GamePolicy(min_players=1, max_players=3, require_ready=False)
+
+    now = 0
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest, remaining = [users.create_guest().id for _ in range(3)]
+        rooms = RoomService(SQLRoomRepository(db), partial(transaction, db), GameRegistry(ThreePlayers()))
+        presence = RoomPresence(clock=lambda: now)
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("재대결", host, None)
+        for user in (guest, remaining):
+            coordinator.join(room.id, user)
+        presence.attach((room.id, remaining), lambda: None)
+        coordinator.start(room.id, host)
+        with rooms.transaction():
+            match = rooms.find_by_id(room.id).session.match_id
+        coordinator.apply_action(room.id, PlayerAction(match, host, 1, "finish"))
+
+        now = 21
+        coordinator.process_work(room.id, presence.schedule(room.id)[0])
+        with rooms.transaction():
+            saved = rooms.find_by_id(room.id)
+            assert saved.members == (remaining,)
+            assert saved.status == RoomStatus.FINISHED
+        coordinator.rematch(room.id, remaining, match)
+        assert rooms.find_by_id(room.id).status == RoomStatus.WAITING
+
+
+def test_shared_public_view_keeps_membership_and_delivery_time(monkeypatch):
+    from domains.rooms.application.presence import SnapshotEntry
+    from domains.rooms.application.query import RoomDetail
+    from domains.word_chain.rules import WordChainState
+
+    session = GameSession.start(WordChainRules(), (1, 2))
+    detail = RoomDetail("r", "객실", RoomStatus.PLAYING, False, [], None)
+    entry = SnapshotEntry((1, 2), detail, session)
+    calls = []
+    public = WordChainState.public_view
+
+    def project(state):
+        calls.append(state.turn)
+        return public(state)
+
+    monkeypatch.setattr(WordChainState, "public_view", project)
+    now = session.state.next_deadline - 5
+    monkeypatch.setattr("domains.rooms.application.query.time", lambda: now)
+    encoded = []
+
+    def encode(view):
+        encoded.append(view.remaining_ms())
+        return lambda: str(view.remaining_ms())
+
+    assert entry.render(1, encode) == "5000"
+    assert entry.render(2, encode) == "5000"
+    assert encoded == [5000]
+    now += 1
+    assert entry.render(2, encode) == "4000"
+    with pytest.raises(NotInRoomError):
+        entry.render(3, encode)
+    entry.for_member(1).game.state["words"].append("오염")
+    assert entry.for_member(2).game.state["words"] == []
+    assert calls == [0]
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_cached_korean_turn_survives_lost_commit_response(engine, monkeypatch):
+    import httpx
+    from domains.word_chain.rules import SubmitWord
+
+    with Session(engine) as db:
+        users = get_user_service(db)
+        host, guest = [users.create_guest().id for _ in range(2)]
+        repository = SQLRoomRepository(db)
+        rooms = RoomService(repository, partial(transaction, db), GAMES)
+        presence = RoomPresence()
+        coordinator = RoomCoordinator(rooms, presence)
+        room = coordinator.create("저장 확인", host, None)
+        coordinator.join(room.id, guest)
+        coordinator.set_ready(room.id, guest, True)
+        coordinator.start(room.id, host)
+
+        token = lambda: None
+        key = room.id, host
+        presence.attach(key, token)
+        query = RoomQueryService(rooms, users, presence)
+        first = query.snapshot(key, token).game
+        writes = []
+        send = httpx.Client.send
+
+        def lost(request, **kwargs):
+            response = send(request, **kwargs)
+            if request.url.path == "/batch":
+                writes.append(json.loads(request.content))
+                raise httpx.ReadTimeout("커밋 후 응답 유실", request=request)
+            return response
+
+        monkeypatch.setattr(httpx.Client, "send", staticmethod(lost))
+        action = SubmitWord(first.match_id, host, first.state["deadline"] - 2, "first", 0, "사과")
+        assert coordinator.apply_action(room.id, action)
+        assert coordinator.apply_action(room.id, action)
+        assert len(writes) == 1
+        assert presence.recovery.pending_update(room.id) is None
+        db.expire_all()
+        restored = rooms.find_by_id(room.id).session
+        assert restored.state.words == ("사과",)
+        assert restored.processed == {action.key}
+
+
+def test_public_frame_updates_only_server_clock(monkeypatch):
+    from domains.rooms.application.query import RoomDetail
+    from domains.rooms.presentation import socket
+
+    session = GameSession.start(WordChainRules(), (1, 2))
+    now = session.state.next_deadline - 10
+    monkeypatch.setattr("domains.rooms.application.query.time", lambda: now)
+    detail = RoomDetail("r", '"remaining_ms":0}}}}', RoomStatus.PLAYING, False, [], None)
+    detail = detail.with_public_game(session, session.state.public_view())
+    encode = socket.encode_snapshot
+    renders = []
+
+    def track(view):
+        renders.append(view)
+        return encode(view)
+
+    monkeypatch.setattr(socket, "encode_snapshot", track)
+    render = socket.prepare_frame(detail)
+    for elapsed in (0, 0.001, 6.25, 11):
+        now = session.state.next_deadline - 10 + elapsed
+        assert render() == encode(detail.for_delivery())
+    assert len(renders) == 1
+    assert "remaining_ms" not in detail.game.state
+
+
+def test_private_frames_never_reuse_another_players_view():
+    from domains.rooms.application.presence import SnapshotEntry
+    from domains.rooms.application.query import RoomDetail
+    from domains.rooms.presentation.socket import prepare_frame
+
+    players = (10000000, 10000001)
+    game = GameSession.start(CounterRules(), players)
+    detail = RoomDetail("r", "객실", RoomStatus.PLAYING, False, [], None)
+    entry = SnapshotEntry(players, detail, game)
+    for player, seat in zip(players, ("east", "west"), strict=True):
+        data = json.loads(entry.render(player, prepare_frame))["data"]
+        assert data["game"]["state"] == {"count": 0, "seat": seat}
+    with pytest.raises(NotInRoomError):
+        entry.render(3, prepare_frame)
+
+
+def test_history_order_and_duplicate_detection_after_round_trip():
+    from domains.games.domain import EventKey
+
+    actions = [EventKey("action", 1, str(i)) for i in range(32)]
+    session = GameSession("counter", "m", CounterState(), frozenset(actions))
+    payload = session.dump()
+    assert payload["processed"] == [[key.source, key.user_id, key.request_id] for key in sorted(actions)]
+    assert GameSession.restore(CounterRules(), "m", (1,), payload) == session
+    payload["processed"].append(payload["processed"][0])
+    with pytest.raises(GameRestoreError):
+        GameSession.restore(CounterRules(), "m", (1,), payload)
+
+
+def test_frame_reuses_only_matching_clock_and_keeps_nested_state(monkeypatch):
+    from domains.rooms.application.query import RoomDetail
+    from domains.rooms.presentation.socket import encode_snapshot, prepare_frame
+
+    session = GameSession.start(WordChainRules(), (1, 2))
+    now = session.state.next_deadline - 5
+    monkeypatch.setattr("domains.rooms.application.query.time", lambda: now)
+    base = RoomDetail("r", "객실", RoomStatus.PLAYING, False, [], None)
+    state = {"deadline": session.state.next_deadline, "nested": {"remaining_ms": 42}}
+    detail = base.with_public_game(session, state)
+    render = prepare_frame(detail)
+    first = render()
+    assert render() is first
+    assert first == encode_snapshot(detail.for_delivery())
+
+    now += 0.01
+    assert render() != first
+    assert render() == encode_snapshot(detail.for_delivery())
+    original = detail.with_remaining(1)
+    assert prepare_frame(original)() == encode_snapshot(original.for_delivery())
+    assert original.game.state["remaining_ms"] == 1

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from room_work import sweep
 
 from bootstrap.presence import recover
-from bootstrap.users import get_guest_tokens
+from bootstrap.users import get_guest_tokens, request_tokens
 from domains.rooms.application.presence import CONNECT_SECONDS, RECONNECT_SECONDS, RoomPresence
 from main import app
 
@@ -222,7 +222,7 @@ def test_guest_verified_once_per_request_and_connection(client, monkeypatch):
         return verify(cookie)
 
     monkeypatch.setattr(tokens, "verify", count_verify)
-    monkeypatch.setitem(app.dependency_overrides, get_guest_tokens, lambda: tokens)
+    monkeypatch.setitem(app.dependency_overrides, request_tokens, lambda: tokens)
     assert client.get("/api/v1/users/me").status_code == 200
     assert client.get(ROOMS).status_code == 200
     with connect(client, room_id) as socket:
@@ -619,3 +619,72 @@ def test_chat_does_not_replace_pong(client, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_text()
         assert closed.value.code == 1001
+
+
+def test_snapshot_notifications_are_grouped_by_event_loop():
+    from domains.rooms.application.presence import RoomListener
+
+    first, second, notified = [], [], []
+    sockets = [
+        RoomListener(lambda: notified.append(1), first.append),
+        RoomListener(lambda: notified.append(2), first.append),
+        RoomListener(lambda: notified.append(3), second.append),
+    ]
+    for token in sockets:
+        token.snapshot_due = False
+    RoomListener.notify_group(sockets)
+    assert all(token.snapshot_due for token in sockets)
+    assert len(first) == len(second) == 1
+    first[0]()
+    assert notified == [1, 2]
+    second[0]()
+    assert notified == [1, 2, 3]
+
+
+def test_concurrent_sockets_share_one_cold_lookup(monkeypatch):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from weakref import WeakValueDictionary
+
+    from domains.rooms.application.presence import RoomListener, SnapshotEntry
+    from domains.rooms.application.query import RoomDetail
+    from domains.rooms.domain.room import RoomStatus
+    from domains.rooms.presentation import socket
+
+    presence = RoomPresence()
+    state = SimpleNamespace(presence=presence, snapshot_locks=WeakValueDictionary())
+    client_socket = SimpleNamespace(state=state)
+    detail = RoomDetail("room", "대기실", RoomStatus.WAITING, False, [], None)
+    calls = []
+    release = Event()
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        tokens = [RoomListener(lambda: None, loop.call_soon_threadsafe) for _ in range(4)]
+        keys = [("room", user) for user in range(1, 5)]
+        for key, token in zip(keys, tokens, strict=True):
+            presence.expect(key)
+            assert presence.confirm_connection(key, presence.get(key), token)
+
+        def snapshot(presence, key, token):
+            calls.append(key)
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(3)
+            with presence.lock("room"):
+                presence.snapshots.store("room", SnapshotEntry((1, 2, 3, 4), detail, None))
+            return detail
+
+        monkeypatch.setattr(socket, "snapshot", snapshot)
+        pending = asyncio.gather(*(socket.load_frame(client_socket, key, token)
+                                   for key, token in zip(keys, tokens, strict=True)))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+        finally:
+            release.set()
+        frames = await asyncio.wait_for(pending, 3)
+        assert len(calls) == 1
+        assert len(set(frames)) == 1 and json.loads(frames[0])["data"]["name"] == "대기실"
+
+    asyncio.run(scenario())

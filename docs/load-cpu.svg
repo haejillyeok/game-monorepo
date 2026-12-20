@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 455" role="img" font-family="system-ui,sans-serif"><title>10판 동안 쓴 CPU 시간</title><rect width="920" height="455" rx="14" fill="#f5f8fc"/>
+<text x="23" y="37" fill="#162e42" font-size="22" font-weight="600">10판 동안 쓴 CPU 시간</text>
+<text x="515" y="37" fill="#647788" font-size="18" font-weight="600">변경 전</text>
+<text x="618" y="37" fill="#006c61" font-size="18" font-weight="600">변경 후</text>
+<text x="23" y="94" fill="#162e42" font-size="18" font-weight="600">객실과 판 복원</text>
+<rect x="205" y="65" width="186.3" height="18" rx="3" fill="#647788"/>
+<text x="402" y="80" fill="#647788" font-size="18" font-weight="600">95.1ms</text>
+<rect x="205" y="92" width="182.4" height="18" rx="3" fill="#006c61"/>
+<text x="398" y="107" fill="#006c61" font-size="18" font-weight="600">93.1ms</text>
+<text x="802" y="94" fill="#162e42" font-size="18" font-weight="600">-2.1%</text>
+<text x="23" y="170" fill="#162e42" font-size="18" font-weight="600">저장 데이터 생성</text>
+<rect x="205" y="141" width="88.2" height="18" rx="3" fill="#647788"/>
+<text x="304" y="156" fill="#647788" font-size="18" font-weight="600">45.0ms</text>
+<rect x="205" y="168" width="99.8" height="18" rx="3" fill="#006c61"/>
+<text x="316" y="183" fill="#006c61" font-size="18" font-weight="600">50.9ms</text>
+<text x="802" y="170" fill="#162e42" font-size="18" font-weight="600">+13.1%</text>
+<text x="23" y="246" fill="#162e42" font-size="18" font-weight="600">소켓 전송 루프</text>
+<rect x="205" y="217" width="446.0" height="18" rx="3" fill="#647788"/>
+<text x="662" y="232" fill="#647788" font-size="18" font-weight="600">227.7ms</text>
+<rect x="205" y="244" width="432.7" height="18" rx="3" fill="#006c61"/>
+<text x="649" y="259" fill="#006c61" font-size="18" font-weight="600">220.9ms</text>
+<text x="802" y="246" fill="#162e42" font-size="18" font-weight="600">-3.0%</text>
+<text x="23" y="322" fill="#162e42" font-size="18" font-weight="600">전체 화면 직렬화</text>
+<rect x="205" y="293" width="74.1" height="18" rx="3" fill="#647788"/>
+<text x="290" y="308" fill="#647788" font-size="18" font-weight="600">37.8ms</text>
+<rect x="205" y="320" width="59.4" height="18" rx="3" fill="#006c61"/>
+<text x="275" y="335" fill="#006c61" font-size="18" font-weight="600">30.3ms</text>
+<text x="802" y="322" fill="#162e42" font-size="18" font-weight="600">-19.8%</text>
+<text x="23" y="398" fill="#162e42" font-size="18" font-weight="600">텍스트 전송</text>
+<rect x="205" y="369" width="223.4" height="18" rx="3" fill="#647788"/>
+<text x="439" y="384" fill="#647788" font-size="18" font-weight="600">114.0ms</text>
+<rect x="205" y="396" width="215.2" height="18" rx="3" fill="#006c61"/>
+<text x="431" y="411" fill="#006c61" font-size="18" font-weight="600">109.8ms</text>
+<text x="802" y="398" fill="#162e42" font-size="18" font-weight="600">-3.7%</text>
+</svg>

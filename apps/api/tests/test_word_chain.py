@@ -179,3 +179,50 @@ def test_restore_propagates_validator_bug(monkeypatch):
     monkeypatch.setattr(rules, "_valid", broken)
     with pytest.raises(TypeError, match="검증 코드 오류"):
         rules.restore((1, 2), data)
+
+
+def test_noun_blocks_keep_exact_word_boundaries():
+    from domains.word_chain.lexicon import is_noun
+
+    assert is_noun("사과")
+    assert not is_noun("사")
+    assert not is_noun("사과\n사과")
+    assert not is_noun("")
+
+
+def test_noun_index_matches_source_and_is_read_only():
+    import gzip
+    import sqlite3
+    from itertools import zip_longest
+
+    from domains.word_chain import lexicon
+    from domains.word_chain.noun_index import SOURCE
+
+    assert lexicon.is_noun("사과")
+    with gzip.open(SOURCE, "rt", encoding="utf-8") as source:
+        rows = lexicon._index.execute("SELECT word FROM nouns ORDER BY word")
+        for row, line in zip_longest(rows, source):
+            assert row == (line.rstrip(),)
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        lexicon._index.execute("DELETE FROM nouns")
+
+
+def test_chain_cache_matches_the_entire_ordered_prefix(monkeypatch):
+    from domains.word_chain import rules
+
+    original = rules.rejection
+    checked = []
+
+    def record(word, previous):
+        checked.append((word, previous))
+        return original(word, previous)
+
+    rules._valid_chain.cache_clear()
+    monkeypatch.setattr(rules, "rejection", record)
+    game = WordChainRules()
+    data = game.start((1, 2)).dump()
+    game.restore((1, 2), {**data, "turn": 1, "words": ["사과"]})
+    game.restore((1, 2), {**data, "turn": 2, "words": ["사과", "과자"]})
+    assert checked == [("사과", ()), ("과자", ("사과",))]
+    with pytest.raises(GameRestoreError):
+        game.restore((1, 2), {**data, "turn": 2, "words": ["과자", "사과"]})

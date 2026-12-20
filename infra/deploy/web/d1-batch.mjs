@@ -4,12 +4,24 @@ export async function executeBatch(request, env) {
     return new Response(null, { status: 404 });
   }
 
-  const { database, batch } = await request.json();
+  const { database, batch, individual, sharedSql } = await request.json();
   if (!database || database !== env.DATABASE_ID || !Array.isArray(batch) || !batch.length) {
     return new Response(null, { status: 400 });
   }
 
-  const statements = batch.map(({ sql, params }) => env.DB.prepare(sql).bind(...params));
-  const [first] = await env.DB.batch(statements);
-  return Response.json({ written: first.results.length > 0 });
+  let statements;
+  if (sharedSql !== undefined) {
+    if (individual !== true || typeof sharedSql !== "string" || !sharedSql || !batch.every(Array.isArray)) {
+      return new Response(null, { status: 400 });
+    }
+    const prepared = env.DB.prepare(sharedSql);
+    statements = batch.map(params => prepared.bind(...params));
+  } else {
+    statements = batch.map(({ sql, params }) => env.DB.prepare(sql).bind(...params));
+  }
+  const replies = await env.DB.batch(statements);
+  if (individual === true) {
+    return Response.json({ sharedSql: true, results: replies.map(reply => reply.results.length > 0) });
+  }
+  return Response.json({ written: replies[0].results.length > 0 });
 }

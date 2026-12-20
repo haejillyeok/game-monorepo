@@ -7,6 +7,11 @@ from domains.rooms.application.repository import RoomRecord
 from domains.rooms.domain.room import Room, RoomStatus
 
 
+_GAME_ENCODER = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+_GAME_DECODER = json.JSONDecoder(object_hook=GameData)
+_MEMBERS_ENCODER = json.JSONEncoder(separators=(",", ":"))
+
+
 class RoomRestoreError(RuntimeError):
     """저장된 객실 데이터가 도메인 규칙을 위반했다."""
 
@@ -29,7 +34,7 @@ def restore_room(record: RoomRecord, games: GameRegistry) -> Room:
         if record.game_state is not None:
             if not isinstance(record.game_state, str):
                 raise RoomRestoreError()
-            data = json.loads(record.game_state, object_hook=GameData)
+            data = _GAME_DECODER.decode(record.game_state)
             if not isinstance(data, dict):
                 raise RoomRestoreError()
 
@@ -57,7 +62,7 @@ def room_record(room: Room, version: int) -> RoomRecord:
     session = room.session
     game_state = None
     if session is not None:
-        game_state = json.dumps(session.dump(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+        game_state = _GAME_ENCODER.encode(session.dump())
 
     return RoomRecord(
         game_type=room.game_type,
@@ -66,8 +71,8 @@ def room_record(room: Room, version: int) -> RoomRecord:
         id=room.id,
         name=room.name,
         status=room.status.value,
-        members=json.dumps(room.members, separators=(",", ":")),
-        ready_guests=json.dumps(sorted(room.ready_guests), separators=(",", ":")),
+        members=_MEMBERS_ENCODER.encode(room.members),
+        ready_guests=_MEMBERS_ENCODER.encode(sorted(room.ready_guests)),
         password_hash=password_hash,
         version=version,
     )

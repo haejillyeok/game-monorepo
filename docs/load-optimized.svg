@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 350" font-family="system-ui,sans-serif" fill="#162e42"><rect width="940" height="350" rx="14" fill="#f5f8fc"/>
+<text x="22" y="36" fill="#162e42" font-size="21" font-weight="600">lite   /   단어 제출 P95 (ms)</text>
+<text x="590" y="36" fill="#162e42" font-size="21" font-weight="600">최대 메모리 (MiB)</text>
+<text x="23" y="72" fill="#66788e" font-size="17" font-weight="600">변경 전</text>
+<text x="118" y="72" fill="#006c61" font-size="17" font-weight="600">변경 후</text>
+<text x="225" y="72" fill="#b3451c" font-size="17" font-weight="600">제출 목표 500ms</text>
+<text x="22" y="118" fill="#162e42" font-size="17" font-weight="600">1개</text>
+<rect x="94" y="94" width="33.3688" height="13" rx="2" fill="#66788e"/>
+<text x="135.3688" y="106" fill="#66788e" font-size="17" font-weight="600">629.6</text>
+<rect x="590" y="94" width="198.28800000000004" height="13" rx="2" fill="#66788e"/>
+<text x="796.288" y="106" fill="#66788e" font-size="17" font-weight="600">145.8</text>
+<rect x="94" y="117" width="2.4857" height="13" rx="2" fill="#006c61"/>
+<text x="130" y="129" fill="#006c61" font-size="17" font-weight="600">46.9</text>
+<rect x="590" y="117" width="150.008" height="13" rx="2" fill="#006c61"/>
+<text x="748.008" y="129" fill="#006c61" font-size="17" font-weight="600">110.3</text>
+<text x="22" y="180" fill="#162e42" font-size="17" font-weight="600">3개</text>
+<rect x="94" y="156" width="94.2711" height="13" rx="2" fill="#66788e"/>
+<text x="196.2711" y="168" fill="#66788e" font-size="17" font-weight="600">1,778.7</text>
+<rect x="590" y="156" width="216.512" height="13" rx="2" fill="#66788e"/>
+<text x="814.512" y="168" fill="#66788e" font-size="17" font-weight="600">159.2</text>
+<rect x="94" y="179" width="17.749699999999997" height="13" rx="2" fill="#006c61"/>
+<text x="130" y="191" fill="#006c61" font-size="17" font-weight="600">334.9</text>
+<rect x="590" y="179" width="153.40800000000002" height="13" rx="2" fill="#006c61"/>
+<text x="751.408" y="191" fill="#006c61" font-size="17" font-weight="600">112.8</text>
+<text x="22" y="242" fill="#162e42" font-size="17" font-weight="600">5개</text>
+<rect x="94" y="218" width="283.2956" height="13" rx="2" fill="#66788e"/>
+<text x="385.2956" y="230" fill="#66788e" font-size="17" font-weight="600">5,345.2</text>
+<rect x="590" y="218" width="210.392" height="13" rx="2" fill="#66788e"/>
+<text x="808.392" y="230" fill="#66788e" font-size="17" font-weight="600">154.7</text>
+<rect x="94" y="241" width="29.489199999999997" height="13" rx="2" fill="#006c61"/>
+<text x="131.48919999999998" y="253" fill="#006c61" font-size="17" font-weight="600">556.4</text>
+<rect x="590" y="241" width="153.68" height="13" rx="2" fill="#006c61"/>
+<text x="751.6800000000001" y="253" fill="#006c61" font-size="17" font-weight="600">113.0</text>
+<text x="22" y="304" fill="#162e42" font-size="17" font-weight="600">10개</text>
+<rect x="94" y="280" width="378.685" height="13" rx="2" fill="#66788e"/>
+<text x="480.685" y="292" fill="#66788e" font-size="17" font-weight="600">7,145.0</text>
+<rect x="590" y="280" width="235.14400000000003" height="13" rx="2" fill="#66788e"/>
+<text x="833.144" y="292" fill="#66788e" font-size="17" font-weight="600">172.9</text>
+<rect x="94" y="303" width="193.5454" height="13" rx="2" fill="#006c61"/>
+<text x="295.5454" y="315" fill="#006c61" font-size="17" font-weight="600">3,651.8</text>
+<rect x="590" y="303" width="159.12" height="13" rx="2" fill="#006c61"/>
+<text x="757.12" y="315" fill="#006c61" font-size="17" font-weight="600">117.0</text>
+<path d="M120.5 84V327" stroke="#b3451c" stroke-dasharray="3 5"/></svg>

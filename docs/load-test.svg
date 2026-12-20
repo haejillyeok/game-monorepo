@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="lite와 basic 단어 제출 응답 시간 및 완주 객실 수">
+<rect width="960" height="420" rx="18" fill="#111d32"/>
+<g font-family="Apple SD Gothic Neo, Malgun Gothic, sans-serif" fill="#f2f7ff" font-size="17">
+<text x="32" y="46" font-size="26" font-weight="bold">단어 제출 응답 시간 P95</text>
+<text x="928" y="46" text-anchor="end">4인 8라운드 / 제출 간격 250ms</text>
+<path d="M32 70H928 M32 116H928" stroke="#41516b"/>
+<text x="32" y="100">객실</text><text x="126" y="100">사양</text><text x="235" y="100">응답 시간 (ms)</text><text x="919" y="100" text-anchor="end">완주</text>
+<text x="32" y="159" font-size="20">1개</text>
+<g fill="#ffb579"><text x="126" y="146">lite</text><rect x="235" y="133" width="39.45" height="14" rx="3"/><text x="286.45" y="146">629.6</text><text x="919" y="146" text-anchor="end">1/1</text></g>
+<g fill="#50ddbc"><text x="126" y="172">basic</text><rect x="235" y="159" width="6.93" height="14" rx="3"/><text x="253.93" y="172">110.6</text><text x="919" y="172" text-anchor="end">1/1</text></g>
+<text x="32" y="226" font-size="20">3개</text>
+<g fill="#ffb579"><text x="126" y="213">lite</text><rect x="235" y="200" width="111.47" height="14" rx="3"/><text x="358.47" y="213">1,778.7</text><text x="919" y="213" text-anchor="end">3/3</text></g>
+<g fill="#50ddbc"><text x="126" y="239">basic</text><rect x="235" y="226" width="11.99" height="14" rx="3"/><text x="258.99" y="239">191.3</text><text x="919" y="239" text-anchor="end">3/3</text></g>
+<text x="32" y="293" font-size="20">5개</text>
+<g fill="#ffb579"><text x="126" y="280">lite</text><rect x="235" y="267" width="334.97" height="14" rx="3"/><text x="581.97" y="280">5,345.2</text><text x="919" y="280" text-anchor="end">5/5</text></g>
+<g fill="#50ddbc"><text x="126" y="306">basic</text><rect x="235" y="293" width="14.59" height="14" rx="3"/><text x="261.59" y="306">232.8</text><text x="919" y="306" text-anchor="end">5/5</text></g>
+<text x="32" y="360" font-size="20">10개</text>
+<g fill="#ffb579"><text x="126" y="347">lite</text><rect x="235" y="334" width="447.75" height="14" rx="3"/><text x="694.75" y="347">7,145.0</text><text x="919" y="347" text-anchor="end">3/10</text></g>
+<g fill="#50ddbc"><text x="126" y="373">basic</text><rect x="235" y="360" width="44.37" height="14" rx="3"/><text x="291.37" y="373">708.0</text><text x="919" y="373" text-anchor="end">10/10</text></g>
+<text x="32" y="397" font-size="15" fill="#b9c9e0">Wrangler 로컬 D1 / 호출당 10ms 추가 / P95는 성공한 요청 기준</text></g></svg>

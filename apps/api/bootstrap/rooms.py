@@ -16,7 +16,11 @@ def get_room_service(session: SessionDependency) -> RoomService:
     return RoomService(SQLRoomRepository(session), partial(transaction, session), GAMES)
 
 
-RoomServiceDependency = Annotated[RoomService, Depends(get_room_service)]
+async def room_service(session: SessionDependency) -> RoomService:
+    return get_room_service(session)
+
+
+RoomServiceDependency = Annotated[RoomService, Depends(room_service)]
 
 
 def get_room_query_service(

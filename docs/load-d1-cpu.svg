@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 227" role="img" font-family="system-ui,sans-serif"><title>단어 320건의 D1 요청 CPU 시간</title><rect width="920" height="227" rx="14" fill="#f5f8fc"/>
+<text x="23" y="37" fill="#162e42" font-size="22" font-weight="600">단어 320건의 D1 요청 CPU 시간</text>
+<text x="515" y="37" fill="#647788" font-size="18" font-weight="600">변경 전</text>
+<text x="618" y="37" fill="#006c61" font-size="18" font-weight="600">변경 후</text>
+<text x="23" y="94" fill="#162e42" font-size="18" font-weight="600">D1 요청 전체</text>
+<rect x="205" y="65" width="446.0" height="18" rx="3" fill="#647788"/>
+<text x="662" y="80" fill="#647788" font-size="18" font-weight="600">123.8ms</text>
+<rect x="205" y="92" width="171.3" height="18" rx="3" fill="#006c61"/>
+<text x="387" y="107" fill="#006c61" font-size="18" font-weight="600">47.5ms</text>
+<text x="802" y="94" fill="#162e42" font-size="18" font-weight="600">-61.6%</text>
+<text x="23" y="170" fill="#162e42" font-size="18" font-weight="600">그중 JSON 인코딩</text>
+<rect x="205" y="141" width="36.0" height="18" rx="3" fill="#647788"/>
+<text x="252" y="156" fill="#647788" font-size="18" font-weight="600">10.0ms</text>
+<rect x="205" y="168" width="32.6" height="18" rx="3" fill="#006c61"/>
+<text x="249" y="183" fill="#006c61" font-size="18" font-weight="600">9.0ms</text>
+<text x="802" y="170" fill="#162e42" font-size="18" font-weight="600">-9.5%</text>
+</svg>

@@ -10,6 +10,7 @@ from bootstrap.auth import CurrentUser
 from bootstrap.connections import room_connection, send_chat, snapshot
 from domains.errors import DomainError
 from domains.rooms.application.presence import Membership, RoomListener
+from domains.rooms.application.query import RoomDetail
 from domains.rooms.domain.errors import NotInRoomError, RoomNotFoundError
 from domains.rooms.presentation.asyncapi import PING, PONG, ChatResult, ChatSend, RoomChat, RoomSnapshot
 
@@ -87,6 +88,48 @@ async def receive_room_events(
             return 1008
 
 
+def encode_snapshot(detail) -> str:
+    return RoomSnapshot(data=detail).model_dump_json()
+
+
+def prepare_frame(detail: RoomDetail):
+    frame = encode_snapshot(detail)
+    if detail.game is None or detail.remaining_ms() is None:
+        return lambda: frame
+
+    # 공개 상태가 마지막 필드일 때만 원본 JSON 끝에 서버 시계를 추가한다.
+    if "remaining_ms" in detail.game.state or not frame.endswith("}}}}"):
+        return lambda: encode_snapshot(detail.for_delivery())
+    prefix = frame[:-4] + ',"remaining_ms":'
+    last_ms, last_frame = None, frame
+
+    def render():
+        nonlocal last_ms, last_frame
+        remaining = detail.remaining_ms()
+        if remaining != last_ms:
+            last_frame = prefix + str(remaining) + "}}}}"
+            last_ms = remaining
+        return last_frame
+
+    return render
+
+
+async def load_frame(socket: WebSocket, key: Membership, token: RoomListener):
+    presence = socket.state.presence
+    frame = presence.cached_game_frame(key, token, prepare_frame)
+    if frame is not None:
+        return frame
+
+    # 캐시가 비어 있으면 같은 객실의 첫 연결만 작업 스레드에서 조회한다.
+    locks = socket.state.snapshot_locks
+    lock = locks.setdefault(key[0], asyncio.Lock())
+    async with lock:
+        frame = presence.cached_game_frame(key, token, prepare_frame)
+        if frame is not None:
+            return frame
+        return encode_snapshot(await asyncio.to_thread(snapshot, presence, key, token))
+
+
 async def send_room_events(
     socket: WebSocket, key: Membership, token: RoomListener,
     changed: asyncio.Event, started: asyncio.Event,
@@ -111,7 +154,7 @@ async def send_room_events(
             continue
         token.snapshot_due = False
         try:
-            detail = await asyncio.to_thread(snapshot, presence, key, token)
+            frame = await load_frame(socket, key, token)
         except (NotInRoomError, RoomNotFoundError):
             return 1000
         except Exception:
@@ -119,9 +162,9 @@ async def send_room_events(
             return 1011
         if not presence.connected(key, token):
             return 1000
-        if detail != previous:
-            await socket.send_text(RoomSnapshot(data=detail).model_dump_json())
-            previous = detail
+        if frame != previous:
+            await socket.send_text(frame)
+            previous = frame
         if token.messages:
             changed.set()
 

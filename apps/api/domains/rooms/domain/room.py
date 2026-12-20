@@ -1,3 +1,4 @@
+from copy import copy
 from enum import StrEnum, auto
 from hashlib import pbkdf2_hmac
 from secrets import compare_digest, token_bytes
@@ -24,10 +25,10 @@ def _password_digest(password: str, salt: bytes) -> bytes:
 class Room:
     """멀티플레이 객실. 입장 순서상 첫 번째 사람이 방장이다."""
 
-    def __init__(self, name: str, host_id: int, password: str | None = None, *, game: GameRules):
+    def __init__(self, name: str, host_id: int, password: str | None = None, *, game: GameRules, room_id: str | None = None):
         self._game = game
         self._session: GameSession | None = None
-        self._id = str(uuid4())
+        self._id = str(uuid4()) if room_id is None else room_id
         self._members = [host_id]
         self._ready: set[int] = set()
         self._status = RoomStatus.WAITING
@@ -50,8 +51,7 @@ class Room:
             if len(salt) != 16 or len(digest) != 32:
                 raise ValueError("객실 비밀번호 저장 형식이 잘못되었습니다.")
 
-        room = cls(name, members[0], game=game)
-        room._id = room_id
+        room = cls(name, members[0], game=game, room_id=room_id)
         room._members = members.copy()
         room._password = password_hash
 
@@ -201,6 +201,13 @@ class Room:
         self._session = GameSession.start(self._game, self.members)
         self._ready.clear()
         self._status = RoomStatus.FINISHED if self._session.state.finished else RoomStatus.PLAYING
+
+    def copy_for_action(self) -> "Room":
+        # 판은 불변이다. 참가자와 준비 상태만 복사해 저장 전 상태를 격리한다.
+        room = copy(self)
+        room._members = self._members.copy()
+        room._ready = self._ready.copy()
+        return room
 
     def apply_action(self, action: PlayerAction | TurnDeadline) -> bool:
         if self._status != RoomStatus.PLAYING or self._session is None:
