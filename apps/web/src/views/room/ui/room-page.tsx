@@ -5,7 +5,8 @@ import { RoomControls } from "../../../features/room-controls";
 import { useRoomInvite } from "../../../features/room-invite";
 import { useRoomSession } from "../../../features/room-session";
 import { WordChain } from "../../../features/word-chain";
-import { GameScreen, Toast } from "../../../shared/ui";
+import { Toast } from "../../../shared/ui";
+import { RoomScreen } from "./room-screen";
 
 type Props = { id: string; onLeave: () => void; onExpired: () => void };
 
@@ -16,9 +17,11 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
   const waiting = room?.status === "waiting";
 
   return (
-    <GameScreen>
-      <section className="relative flex min-h-full w-[91.8%] flex-col gap-[4cqw] pt-[5cqw] pb-[15cqw] font-brush text-xl">
-        <header className="flex min-h-[18cqw] items-center bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] pl-[3%] text-left text-wood">
+    <RoomScreen>
+      <section className="relative flex min-h-full w-[91.8%] flex-col gap-[4cqw] pt-[5cqw] pb-[15cqw] font-brush text-xl
+        group-data-[keyboard]:h-[100cqh] group-data-[keyboard]:min-h-0 group-data-[keyboard]:pb-2
+        [@container_keyboard_(height<25rem)]:gap-2 [@container_keyboard_(height<22rem)]:pt-2">
+        <header className="flex min-h-[18cqw] items-center bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] pl-[3%] text-left text-wood [@container_keyboard_(height<22rem)]:hidden">
           <div className="min-w-0 flex-1 py-1">
             <p className="flex items-center gap-[1cqw] font-serif text-[3.2cqw] font-semibold">
               <img className="w-[5cqw]" src={room?.is_private ? "/lobby/lock.webp" : "/lobby/open.webp"} alt={room?.is_private ? "비공개" : "공개"} />
@@ -31,7 +34,7 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
         </header>
         {state === "connecting" && <p role="status">객실 연결 중</p>}
         {state === "online" && room && <>
-          {waiting && <ul className="grid grid-cols-4 gap-[1cqw]">
+          {waiting && <ul className="grid grid-cols-4 gap-[1cqw] [@container_keyboard_(height<25rem)]:hidden">
             {room.members.map(player => (
               <li key={player.public_id} title={player.public_id}
                 className="flex min-h-[19cqw] flex-col justify-between bg-[url('/ui/input.webp')] bg-size-[100%_100%] pt-2 text-wood">
@@ -59,7 +62,11 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
             room.game?.game_type === "word_chain" && isWordChain(room.game.state, room.members.length) &&
               <WordChain key={room.game.match_id} room={room} matchId={room.game.match_id}
                 game={room.game.state} me={me?.public_id} disabled={leaving} />}
-          {(waiting || room.status === "finished") && me && <RoomControls key={room.status} room={room} member={me} disabled={leaving} refresh={refresh} />}
+          {(waiting || room.status === "finished") && me && (
+            <div className="contents group-data-[keyboard]:hidden">
+              <RoomControls key={room.status} room={room} member={me} disabled={leaving} refresh={refresh} />
+            </div>
+          )}
           {unavailable && <p role="alert">내 참가 정보를 확인할 수 없어요.</p>}
         </>}
         {(state === "offline" || (state === "online" && unavailable)) && <>
@@ -70,6 +77,6 @@ export function RoomPage({ id, onLeave, onExpired }: Props) {
         {error && <p role="alert">{error}</p>}
         {notice && <Toast message={notice} clear={setNotice} />}
       </section>
-    </GameScreen>
+    </RoomScreen>
   );
 }

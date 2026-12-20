@@ -178,6 +178,87 @@ test("준비 응답 후 소켓 알림이 없으면 객실을 다시 조회한다
   }
 });
 
+test("채팅 입력 중에만 키보드 위 공간을 쓰고 브라우저가 화면을 올린 만큼 보정한다", async () => {
+  const viewport = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  await setup(guest);
+  const frame = screen.getByRole("main").parentElement!;
+  const input = screen.getByLabelText("객실 채팅");
+  vi.spyOn(input, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 560, 320, 44));
+  input.focus();
+  expect(frame.style.height).toBe("");
+
+  viewport.height = 680;
+  viewport.offsetTop = 12;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(frame.style.height).toBe("");
+  expect(frame.style.top).toBe("12px");
+
+  viewport.height = 450;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(frame.style.height).toBe("450px");
+  viewport.offsetTop = 84;
+  viewport.dispatchEvent(new Event("scroll"));
+  expect(frame.style.top).toBe("84px");
+
+  viewport.scale = 2;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(frame.style.height).toBe("");
+  viewport.scale = 1;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(frame.style.height).toBe("450px");
+
+  viewport.height = innerHeight;
+  viewport.offsetTop = 0;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(frame.style.height).toBe("");
+  expect(frame.style.top).toBe("");
+  expect(document.activeElement).toBe(input);
+});
+
+test("단어 입력을 마치면 화면 위치를 복원하고 객실 설정에는 적용하지 않는다", async () => {
+  const viewport = Object.assign(new EventTarget(), { height: 370, offsetTop: 65, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  const { update } = await setup(host);
+  const frame = screen.getByRole("main").parentElement!;
+  fireEvent.click(screen.getByRole("button", { name: "객실 설정" }));
+  const name = screen.getByLabelText("객실 이름");
+  vi.spyOn(name, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 500, 320, 44));
+  name.focus();
+  expect(frame.style.height).toBe("");
+
+  const players = [{ role: "쥐", member: 0, score: 0, rank: 1 }, { role: "소", member: 1, score: 0, rank: 1 }];
+  const state = { finished: false, round: 1, turn: 0, deadline: 100, remaining_ms: 10000, current: 0, players, words: [], message: "" };
+  update({ ...room, status: "playing", game: { game_type: "word_chain", match_id: "m", state } });
+  const word = screen.getByLabelText("끝말잇기 단어");
+  vi.spyOn(word, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 600, 320, 56));
+  word.focus();
+  expect(frame.style.height).toBe("370px");
+  expect(frame.style.top).toBe("65px");
+  word.blur();
+  expect(frame.style.height).toBe("");
+  expect(frame.style.top).toBe("");
+});
+
+test("키보드로 대화 영역이 줄어도 마지막 대화를 따라가고 이전 대화를 읽을 때는 위치를 유지한다", async () => {
+  let resize: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  await setup(guest);
+  const log = screen.getByRole("log");
+  Object.defineProperties(log, { scrollHeight: { value: 900 }, clientHeight: { value: 200 } });
+  resize!();
+  expect(log.scrollTop).toBe(700);
+
+  log.scrollTop = 120;
+  fireEvent.scroll(log);
+  resize!();
+  expect(log.scrollTop).toBe(120);
+});
+
 test("채팅은 수신한 본문만 표시하고 재접속하면 비운다", async () => {
   const { request, chat, reconnect, result, send } = await setup(guest);
   const input = screen.getByRole("textbox", { name: "객실 채팅" }) as HTMLInputElement;

@@ -45,8 +45,8 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
   const penalty = /-\d+점$/.test(feedback);
 
   return <>
-    <div className="bg-black/70 px-4 py-2">
-      <div className="flex items-center justify-between text-[6cqw]">
+    <div className="bg-black/70 px-4 py-2 [@container_keyboard_(height<16rem)]:py-0">
+      <div className="flex items-center justify-between text-[6cqw] [@container_keyboard_(height<16rem)]:text-base">
         <span className={mine ? "text-gold" : ""}>{mine ? "내 차례" : current.display_name + "님 차례"}</span>
         <span className={urgent ? "text-rose-300" : "text-gold"}>{seconds}초</span>
       </div>
@@ -54,18 +54,23 @@ function Turn({ room, matchId, game, me, disabled }: Props) {
         <div ref={bar} className={urgent ? "h-full origin-left bg-rose-300" : "h-full origin-left bg-gold"} />
       </div>
     </div>
-    <div className="my-auto bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] px-6 py-[6cqw] text-wood">
-      <h3 className="break-all text-[12cqw] leading-tight">{last ?? "첫 단어"}</h3>
-      <p className="mt-2 text-[5.5cqw]">{last
+    <div className="my-auto bg-[url('/lobby/paper.webp')] bg-size-[100%_100%] px-6 py-[6cqw] text-wood
+      group-data-[keyboard]:overflow-y-auto group-data-[keyboard]:py-2
+      [@container_keyboard_(height<16rem)]:flex [@container_keyboard_(height<16rem)]:items-center
+      [@container_keyboard_(height<16rem)]:justify-center [@container_keyboard_(height<16rem)]:gap-2 [@container_keyboard_(height<16rem)]:py-0">
+      <h3 className="break-all text-[12cqw] leading-tight group-data-[keyboard]:text-[min(8cqw,10cqh)]">{last ?? "첫 단어"}</h3>
+      <p className="mt-2 text-[5.5cqw] group-data-[keyboard]:mt-0 group-data-[keyboard]:text-[min(5.5cqw,8cqh)]">{last
         ? <><strong className="text-red-900">‘{letters.join("’ 또는 ‘")}’</strong> 글자로 시작하세요</>
         : "두 글자 이상 명사를 입력하세요"}</p>
     </div>
-    <p role="status" className={`min-h-10 break-all bg-black/70 px-2 py-2 font-sans text-base ${penalty ? "text-rose-300" : "text-gold"}`}>
+    <p role="status" className={`min-h-10 break-all bg-black/70 px-2 py-2 font-sans text-base
+      group-data-[keyboard]:min-h-0 group-data-[keyboard]:overflow-y-auto group-data-[keyboard]:py-0
+      ${penalty ? "text-rose-300" : "text-gold"}`}>
       {feedback || "방장부터 시작해요"}
     </p>
     <form className="flex min-h-14 bg-[url('/ui/input.webp')] bg-size-[100%_100%] px-2 text-wood focus-within:ring-2 focus-within:ring-gold"
       onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <input aria-label="끝말잇기 단어" className="min-w-0 flex-1 px-3 font-sans text-base focus-visible:outline-none"
+      <input data-room-input aria-label="끝말잇기 단어" className="min-w-0 flex-1 px-3 font-sans text-base focus-visible:outline-none"
         placeholder={mine ? "단어 입력" : "상대의 차례예요"} autoComplete="off" enterKeyHint="send"
         maxLength={32} value={draft} disabled={!mine || disabled} readOnly={sending}
         onChange={event => { setDraft(event.target.value); setError(""); }}
@@ -87,8 +92,9 @@ export function WordChain(props: Props) {
   const title = early ? "조기 종료" : winners.length > 1 ? "공동 우승" : "최종 순위";
 
   return (
-    <section className="flex flex-1 flex-col gap-[3cqw] text-paper">
-      <header className="flex items-center justify-between bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-6 py-2 text-[5.5cqw] text-gold">
+    <section className="flex flex-1 flex-col gap-[3cqw] text-paper
+      group-data-[keyboard]:min-h-0 group-data-[keyboard]:gap-2 [@container_keyboard_(height<16rem)]:gap-1">
+      <header className="flex items-center justify-between bg-[url('/lobby/ink.webp')] bg-size-[100%_100%] px-6 py-2 text-[5.5cqw] text-gold [@container_keyboard_(height<28rem)]:hidden">
         <h2>{game.finished ? "놀이 종료" : "놀이 중"}</h2>
         <span>{game.round} / 8 라운드</span>
       </header>
@@ -96,7 +102,7 @@ export function WordChain(props: Props) {
         <h3 className="text-[10cqw] leading-tight text-gold">{title}</h3>
         <p role="status" className="mt-2">{early ? game.message : "인정한 단어 " + game.words.length + "개"}</p>
       </div>}
-      <ol className={game.finished ? "mb-auto grid gap-3" : "grid grid-cols-2 gap-2"}>
+      <ol className={game.finished ? "mb-auto grid gap-3" : "grid grid-cols-2 gap-2 group-data-[keyboard]:hidden"}>
         {players.map(player => {
           const member = player.member === null ? undefined : room.members[player.member];
           const active = !game.finished && player.member === game.current;
@@ -117,7 +123,7 @@ export function WordChain(props: Props) {
         })}
       </ol>
       {!game.finished && <Turn key={game.turn} {...props} />}
-      {game.words.length > 0 && <details className="bg-black/70 px-3 text-left font-sans text-sm">
+      {game.words.length > 0 && <details className="bg-black/70 px-3 text-left font-sans text-sm group-data-[keyboard]:hidden">
         <summary className="cursor-pointer py-3">사용한 단어 {game.words.length}개</summary>
         <p className="break-all pb-3 leading-relaxed">{game.words.join(" → ")}</p>
       </details>}
