@@ -1,10 +1,12 @@
 import asyncio
+import json
 from contextlib import contextmanager
 from functools import partial
 from time import time
 
 import pytest
 from anyio import CapacityLimiter
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from bootstrap.rooms import get_room_service
@@ -49,6 +51,40 @@ def playing_room(engine):
             return SubmitWord(match, host, now, "first", 0, "사과")
 
         yield coordinator, users, room.id, host, action
+
+
+@pytest.mark.parametrize("engine", ["d1"], indirect=True)
+def test_lost_last_word_reply_confirms_results_without_rewriting(engine, active_game, monkeypatch):
+    coordinator, _, room_id, _, _ = active_game
+    entry = coordinator.presence.snapshots.get(room_id)
+    match = entry.session.match_id
+    words = "사과 과자 자동차 차표 표범 범인 인사 사자 자전거 거미 미술 술잔 잔디 디저트 트럭 럭비".split()
+    batch = AsyncBatch()
+    post = batch.post
+    sizes = []
+
+    async def lose_last_reply(payload):
+        sizes.append(len(payload["batch"]))
+        reply = await post(payload)
+        if len(sizes) == len(words):
+            raise TimeoutError()
+        return reply
+
+    async def scenario():
+        write = partial(coordinator.rooms.repository.update_game_async, database="database", batch=batch)
+        limit = CapacityLimiter(1)
+        for turn, word in enumerate(words):
+            action = lambda now: SubmitWord(match, entry.members[turn % 2], now, str(turn), turn, word)
+            assert await coordinator.apply_async_action(room_id, action, lambda: None, write, limit)
+
+    monkeypatch.setattr(batch, "post", lose_last_reply)
+    asyncio.run(scenario())
+    assert sizes == [1] * 15 + [2]
+    assert coordinator.presence.recovery.pending_update(room_id) is None
+    with engine.connect() as db:
+        match_id, results = db.execute(text("SELECT id, results FROM game_matches")).one()
+        assert match_id == match
+        assert [(p["score"], p["rank"]) for p in json.loads(results)] == [(80, 1), (80, 1)]
 
 
 @pytest.mark.parametrize("engine", ["d1"], indirect=True)
@@ -153,8 +189,6 @@ def test_unknown_response_defers_writes(engine, active_game, monkeypatch):
 
 
 def test_individual_results_and_legacy_worker():
-    from sqlalchemy import text
-
     async def scenario():
         batch = AsyncBatch()
         sql = text("UPDATE rooms SET version = version + 1 WHERE id = :id RETURNING 1")
@@ -181,7 +215,6 @@ def test_individual_results_and_legacy_worker():
 
 @pytest.mark.parametrize("response", [{"results": [True]}, {"written": True}, {"results": [1, True]}])
 def test_missing_batch_results_cannot_confirm_any_room(response):
-    from sqlalchemy import text
     from storage.batch import BatchUncertain
 
     async def scenario():
@@ -269,7 +302,6 @@ def test_queued_cancellation_does_not_let_timeout_skip_first_action():
 
 
 def test_batch_failure_is_reported_to_all_waiters():
-    from sqlalchemy import text
     from storage.batch import BatchUncertain
 
     async def scenario():
@@ -329,8 +361,6 @@ def test_success_response_requires_confirmed_commit_and_released_lock(engine, ac
 
 
 def test_shared_sql_requires_worker_support_and_identical_statements():
-    from sqlalchemy import text
-
     async def scenario():
         batch = AsyncBatch()
         calls = []

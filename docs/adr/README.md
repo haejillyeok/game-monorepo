@@ -13,8 +13,8 @@
 | 0003 | [턴 진행과 단어 판정](0003-word-validation.md) | 룰북 2장, 3장 | [0022 턴과 판정](0022-human-turns.md), [0023 한방 단어](0023-playable-chain.md) |
 | 0004 | [단어 점수와 감점 누적](0004-word-scoring.md) | 룰북 3장, 6장 | [0022 턴과 판정](0022-human-turns.md) |
 | 0005 | [AI 추리 투표와 점수](0005-ai-voting.md) | 룰북 4장, 5장 | [0021 사람끼리 대결](0021-human-play.md) |
-| 0006 | [최종 순위와 동점 처리](0006-ranking.md) | 룰북 1장, 5장 | [0021 사람끼리 대결](0021-human-play.md), [0022 공동 순위](0022-human-turns.md) |
-| 0007 | [게임 중 이탈과 조기 종료](0007-player-departure.md) | 룰북 5장, 6장 | [0012 이탈 확정](0012-room-presence.md), [0021 사람끼리 대결](0021-human-play.md) |
+| 0006 | [최종 순위와 동점 처리](0006-ranking.md) | 룰북 1장, 5장 | [0021 사람끼리 대결](0021-human-play.md), [0022 공동 순위](0022-human-turns.md), [0026 게임 결과](0026-match-history.md) |
+| 0007 | [게임 중 이탈과 조기 종료](0007-player-departure.md) | 룰북 5장, 6장 | [0012 이탈 확정](0012-room-presence.md), [0021 사람끼리 대결](0021-human-play.md), [0026 게임 결과](0026-match-history.md) |
 | 0011 | [게스트 닉네임과 태그 자동 생성](0011-guest-profile.md) | 사용자 식별 | |
 | 0012 | [객실 접속과 이탈 확정](0012-room-presence.md) | [0002 입장](0002-room-lifecycle.md), [0007 이탈](0007-player-departure.md) | [0013 계정 삭제](0013-guest-deletion.md), [0014 재시작](0014-room-recovery.md), [0016 입장 재요청](0016-room-entry-retries.md) |
 | 0013 | [객실 참가 중 게스트 계정 삭제 제한](0013-guest-deletion.md) | [0012 이탈 확정](0012-room-presence.md) | [0014 격리 객실 폐쇄](0014-room-recovery.md) |
@@ -23,10 +23,11 @@
 | 0016 | [빠른 입장 재요청과 전원 만료 객실](0016-room-entry-retries.md) | [0002 객실 입장](0002-room-lifecycle.md), [0012 접속 기한](0012-room-presence.md) | |
 | 0018 | [대기 객실 채팅](0018-waiting-chat.md) | [0002 객실 입장](0002-room-lifecycle.md) | |
 | 0021 | [사람끼리 하는 끝말잇기 우선 지원](0021-human-play.md) | 플레이 모드 확장 | [0022 턴과 판정](0022-human-turns.md) |
-| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md), [0024 재대결](0024-rematch.md), [0025 두음법칙](0025-initial-sound.md) |
+| 0022 | [사람끼리 대결하는 판의 진행과 판정](0022-human-turns.md) | [0021 사람끼리 대결](0021-human-play.md) | [0023 한방 단어](0023-playable-chain.md), [0024 재대결](0024-rematch.md), [0025 두음법칙](0025-initial-sound.md), [0026 게임 결과](0026-match-history.md) |
 | 0023 | [실제로 이어갈 수 있는 단어만 인정한다](0023-playable-chain.md) | [0022 판정](0022-human-turns.md) | [0025 두음법칙](0025-initial-sound.md) |
-| 0024 | [같은 객실에서 다시 대결한다](0024-rematch.md) | [0022 판 종료](0022-human-turns.md) | |
+| 0024 | [같은 객실에서 다시 대결한다](0024-rematch.md) | [0022 판 종료](0022-human-turns.md) | [0026 게임 결과](0026-match-history.md) |
 | 0025 | [단어 연결과 한방 단어 판정에 두음법칙을 적용한다](0025-initial-sound.md) | [0022 판정](0022-human-turns.md), [0023 한방 단어](0023-playable-chain.md) | |
+| 0026 | [재대결과 객실 폐쇄 뒤에도 게임 결과를 보관한다](0026-match-history.md) | [0024 재대결](0024-rematch.md) | |
 
 ## 통합 이력
 

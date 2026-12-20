@@ -8,6 +8,7 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
+from domains.games.domain import MatchResult, PlayerResult
 from domains.rooms.application.repository import RoomRecord
 from domains.rooms.infrastructure.sql_repository import SQLRoomRepository
 
@@ -39,7 +40,10 @@ def test_worker_batch(engine, monkeypatch, tmp_path):
         next_turn = replace(current, game_state='{"words":["사과","과자"],"turn":2}')
         repository.update_game(current, next_turn)
         repository.update_game(replace(current, version=4), next_turn)
-        repository.update_game(replace(next_turn, version=4), replace(next_turn, status="finished"))
+        result = MatchResult("completed", (PlayerResult("쥐", 5, 2), PlayerResult("토끼", 10, 1)))
+        finished = replace(next_turn, status="finished", result=result)
+        repository.update_game(replace(next_turn, version=4), finished)
+        repository.update_game(replace(next_turn, version=4), finished)
 
     test = Path(__file__).resolve().parents[3] / "infra/deploy/web/test-d1-batch.mjs"
     subprocess.run(["node", test], input=json.dumps(requests), text=True, cwd=tmp_path,

@@ -57,5 +57,9 @@ def remaining_rooms():
     with get_engine().connect() as db:
         return db.execute(text("""
             SELECT (SELECT count(*) FROM rooms WHERE deleted_at IS NULL) AS rooms,
-                   (SELECT count(*) FROM room_members) AS members
+                   (SELECT count(*) FROM room_members) AS members,
+                   (SELECT count(*) FROM game_matches WHERE end_reason = 'completed') AS matches,
+                   (SELECT count(*) FROM game_matches m, json_each(m.results) p
+                    WHERE m.end_reason = 'completed' AND json_array_length(m.results) = 4
+                      AND p.value ->> 'rank' IS NOT NULL) AS results
         """)).mappings().one()

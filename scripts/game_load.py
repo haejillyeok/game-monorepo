@@ -143,7 +143,8 @@ async def play(group, args, samples, started):
         begin = time.monotonic()
         result = await users[turn % 4].post(url + "/words", json=body)
         result.raise_for_status()
-        samples["http"].append((time.monotonic() - begin) * 1000)
+        http_ms = (time.monotonic() - begin) * 1000
+        samples["http"].append(http_ms)
         current, updated = await receive_all(queues, turn + 1)
         # 제출까지 걸린 시간에 따라 유효 단어도 1점에서 10점까지 달라진다.
         delta = [new - old for new, old in zip(updated, scores)]
@@ -151,12 +152,16 @@ async def play(group, args, samples, started):
         if current != match or points not in (1, 3, 5, 10) or any(delta):
             raise ValueError("판 ID 또는 점수")
         scores = updated
-        samples["all"].append((time.monotonic() - begin) * 1000)
+        all_ms = (time.monotonic() - begin) * 1000
+        samples["all"].append(all_ms)
+        if turn == len(WORDS) - 1:
+            samples["last_http"].append(http_ms)
+            samples["last_all"].append(all_ms)
     return time.monotonic()
 
 
 async def trial(base, n, args):
-    samples = {"http": [], "all": []}
+    samples = {"http": [], "all": [], "last_http": [], "last_all": []}
     started = []
 
     async with AsyncExitStack() as stack:

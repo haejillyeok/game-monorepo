@@ -11,7 +11,8 @@
   },
   "layout": {
     "mode": "grid",
-    "gapX": 72
+    "gapX": 72,
+    "gapY": 55
   },
   "entities": [
     {
@@ -146,6 +147,62 @@
         {
           "name": "game_state",
           "type": "TEXT NULL"
+        },
+        {
+          "name": "match_started_at",
+          "type": "TEXT NULL"
+        }
+      ],
+      "tag": "코어"
+    },
+    {
+      "id": "game_matches",
+      "label": "game_matches",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "key": "pk"
+        },
+        {
+          "name": "room_id",
+          "type": "TEXT",
+          "key": "fk",
+          "references": "rooms.id"
+        },
+        {
+          "name": "game_type",
+          "type": "TEXT"
+        },
+        {
+          "name": "end_reason",
+          "type": "TEXT"
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT NULL"
+        },
+        {
+          "name": "finished_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "results",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT NULL"
         }
       ],
       "tag": "코어"
@@ -169,6 +226,15 @@
       "fromOptional": true,
       "toCardinality": "one",
       "identifying": true
+    },
+    {
+      "id": "game_matches_rooms",
+      "from": "game_matches",
+      "to": "rooms",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "identifying": false
     }
   ]
 }

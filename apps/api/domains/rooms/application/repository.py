@@ -1,6 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
+from domains.games.domain import MatchResult
 from domains.rooms.domain.room import RoomStatus
 
 
@@ -16,6 +17,8 @@ class RoomRecord:
     game_type: str
     match_id: str | None = None
     game_state: str | None = None
+    # 종료를 저장할 때만 사용한다. 응답 유실 시에는 같은 배치로 갱신한 객실 행을 비교한다.
+    result: MatchResult | None = field(default=None, compare=False)
 
     @property
     def is_closed(self) -> bool:

@@ -17,6 +17,7 @@ node docs/flows/render.mjs
 
 - 공통 객실 관리에서 [RoomTask](../../apps/api/docs/adr/0028-room-tasks.md)는 기한을 기다리고 RoomCoordinator는 객실 잠금 안에서 변경을 처리한다.
 - [게임 공통 계약](../../apps/api/docs/adr/0035-game-contracts.md)에서 GameRegistry는 게임 종류에 맞는 구현을 찾는다. GamePolicy는 정원과 시작 조건을 정하고 GameSession은 판 ID로 이벤트를 구분한다. 게임 상태는 [객실과 함께 저장](../../apps/api/docs/adr/0036-game-session-storage.md)한다.
+- [게임 결과](../../apps/api/docs/adr/0054-match-history.md)는 판이 끝날 때 객실 상태와 함께 저장한다. 재대결하거나 객실을 닫아도 지난 판의 점수와 순위는 남는다.
 - [사람끼리 대결](../adr/0022-human-turns.md)은 단어 판정부터 8라운드 종료와 순위 공개까지 구현했다. [객실 태스크](../../apps/api/docs/adr/0044-word-chain.md)가 턴 마감을 처리한다. AI 행동과 추리 투표는 구현 전이다.
 
 생성한 `map.html`에서 **서버 구조**를 선택하거나 주소 끝에 `#서버 구조`를 붙인다. 이 탭의 근거는 작업 중인 코드와 문서를 가리키므로 저장소 안에서 연다. 생성 시 각 파일이 있는지 확인한다.

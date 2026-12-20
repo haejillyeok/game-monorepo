@@ -35,7 +35,7 @@ def limit_api(name, address, vcpu):
                    check=True, stdout=subprocess.DEVNULL)
 
 
-def check_cleanup(base: str):
+def check_cleanup(base: str, matches: int):
     # 마지막 소켓이 닫힌 뒤 재접속 유예가 끝나면 D1의 실제 레코드를 확인한다.
     started = time.monotonic()
     time.sleep(10)
@@ -43,8 +43,10 @@ def check_cleanup(base: str):
         while True:
             counts = client.get("/metrics/rooms").raise_for_status().json()
             elapsed = time.monotonic() - started
-            if counts == {"rooms": 0, "members": 0}:
-                print(f"객실과 참가자 정리 완료 {elapsed:.2f}s {counts}", file=sys.stderr)
+            if counts["rooms"] == counts["members"] == 0:
+                if counts["matches"] != matches or counts["results"] != matches * 4:
+                    raise ValueError(f"{matches}판의 결과가 모두 저장되지 않았습니다. {counts}")
+                print(f"객실 정리와 결과 저장 확인 {elapsed:.2f}s {counts}", file=sys.stderr)
                 return
             if elapsed >= 60:
                 raise TimeoutError(f"정리되지 않은 객실과 참가자 {counts}")
@@ -82,7 +84,7 @@ def run(args):
                     for _ in range(args.repeat):
                         asyncio.run(trial("http://" + address, n, args))
                 if args.check_cleanup:
-                    check_cleanup("http://" + address)
+                    check_cleanup("http://" + address, sum(args.rooms) * args.repeat)
             except Exception:
                 subprocess.run(["docker", "logs", "--tail", "30", name], stdout=sys.stderr)
                 raise

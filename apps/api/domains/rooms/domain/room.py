@@ -164,6 +164,7 @@ class Room:
         self._ready.discard(user_id)
 
         if not self._members:
+            self._session = None
             self._status = RoomStatus.CLOSED
             return
 

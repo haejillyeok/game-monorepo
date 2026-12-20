@@ -27,7 +27,7 @@ make dev
 | `make migrate` | 로컬 DB | SQLite에 미적용 SQL을 실행하고 필수 테이블과 열을 확인합니다. |
 | `make reset-local-db` | 로컬 DB | 기존 SQLite 파일을 같은 폴더에 백업하고 빈 DB를 만듭니다. |
 
-이미 적용한 [초기 SQL](db/migrations/0001_initial.sql)은 수정해도 다시 실행되지 않습니다. 스키마가 다르면 개발 서버와 Docker Compose를 종료한 뒤 `make reset-local-db`를 실행하세요. 이전 데이터는 출력된 `.bak` 파일에 남습니다.
+`make migrate`는 [마이그레이션](db/migrations/)을 번호순으로 적용합니다. 이미 적용한 SQL은 수정해도 다시 실행되지 않습니다. 마이그레이션 후에도 이전 개발용 스키마가 호환되지 않으면 개발 서버와 Docker Compose를 종료한 뒤 `make reset-local-db`를 실행하세요. 이전 데이터는 출력된 `.bak` 파일에 남습니다.
 
 API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
@@ -45,7 +45,7 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 ## 데이터베이스 ERD
 
-[![사용자와 객실을 연결하는 객실 참가자 테이블과 외래 키](db/erd/schema.png)](db/erd/schema.png)
+[![사용자와 객실, 현재 참가자, 종료된 판과 참가자별 결과의 관계](db/erd/schema.png)](db/erd/schema.png)
 
 [ERD 생성과 관리](db/erd/README.md)
 
