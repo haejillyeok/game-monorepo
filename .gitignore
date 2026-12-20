@@ -32,13 +32,20 @@ apps/web/wrangler.prod.json
 /db/data/
 
 # Archify 생성 파일
+/.archify/workflow-game/
+/.archify/**/build-*/
+/.archify/**/review-*/
+/.archify/**/*.delivery.json
+/.archify/**/*.delivery-pending.json
+/.archify/**/*.browser-check.json
+/.archify/**/*.finalize.json
+/.archify/**/*.finalize-summary.json
+/.archify/**/*.tmp
 /db/erd/schema.html
 /db/erd/schema.delivery.json
 /db/erd/schema.browser-check.json
 /db/erd/schema.finalize.json
 /db/erd/schema.finalize-summary.json
+/docs/flows/*.html
 
 .DS_Store
-
-/.archify/workflow-game/
-/docs/flows/*.html
