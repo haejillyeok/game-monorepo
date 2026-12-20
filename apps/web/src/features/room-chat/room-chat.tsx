@@ -22,10 +22,20 @@ export function RoomChat({ messages, ...composer }: Props) {
     if (node && (follow.current || messages.at(-1)?.public_id === me)) node.scrollTop = node.scrollHeight;
   }, [messages, me]);
 
+  useEffect(() => {
+    const node = log.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (follow.current) node.scrollTop = node.scrollHeight - node.clientHeight;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <section className="flex min-h-48 flex-1 flex-col gap-2 bg-black/75 p-[3cqw] text-paper">
+    <section className="flex min-h-48 flex-1 flex-col gap-2 bg-black/75 p-[3cqw] text-paper group-data-[keyboard]:min-h-0">
       <h2 className="text-[5cqw] leading-tight">객실 채팅</h2>
-      <div className="relative min-h-20 flex-1">
+      <div className="relative min-h-20 flex-1 group-data-[keyboard]:min-h-0">
         <div ref={log} role="log" aria-label="객실 대화" className="absolute inset-0 overflow-y-auto overscroll-contain text-left font-sans text-[max(14px,3.6cqw)]"
           onScroll={event => {
             const node = event.currentTarget;
@@ -71,7 +81,7 @@ function ChatComposer({ draft, sendChat, me, disabled }: ComposerProps) {
     <>
       <form className="flex min-h-11 border border-paper/40 bg-black/60 focus-within:border-gold"
         onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <input aria-label="객실 채팅" placeholder="메시지를 입력하세요" enterKeyHint="send" autoComplete="off"
+        <input data-room-input aria-label="객실 채팅" placeholder="메시지를 입력하세요" enterKeyHint="send" autoComplete="off"
           className="min-w-0 flex-1 px-2 font-sans text-base placeholder:text-paper/60 focus-visible:outline-none"
           disabled={disabled} value={value}
           onChange={event => {
