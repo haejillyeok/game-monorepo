@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 530" role="img" aria-labelledby="title desc">
+<title id="title">동시 객실 수에 따른 단어 제출과 전원 수신 지연</title>
+<desc id="desc">점은 개별 회차의 P95, 선은 객실 수별 P95 중앙값이다. 주황색 점선은 500ms 기준이다.</desc>
+<rect width="1060" height="530" rx="16" fill="#f8fafc"/>
+<g font-family="system-ui,sans-serif" fill="#334155" font-size="15">
+<text x="40" y="45" font-size="23" font-weight="700">동시 객실 수와 응답 시간</text>
+<text x="40" y="76">점은 각 회차의 P95, 선은 회차별 P95의 중앙값</text>
+<text x="40" y="106" font-weight="600">ms</text>
+<path d="M80 440.0h900" stroke="#d9e2ed"/>
+<text x="68" y="445.0" text-anchor="end">0</text>
+<path d="M80 394.3h900" stroke="#d9e2ed"/>
+<text x="68" y="399.3" text-anchor="end">200</text>
+<path d="M80 348.6h900" stroke="#d9e2ed"/>
+<text x="68" y="353.6" text-anchor="end">400</text>
+<path d="M80 302.9h900" stroke="#d9e2ed"/>
+<text x="68" y="307.9" text-anchor="end">600</text>
+<path d="M80 257.1h900" stroke="#d9e2ed"/>
+<text x="68" y="262.1" text-anchor="end">800</text>
+<path d="M80 211.4h900" stroke="#d9e2ed"/>
+<text x="68" y="216.4" text-anchor="end">1000</text>
+<path d="M80 165.7h900" stroke="#d9e2ed"/>
+<text x="68" y="170.7" text-anchor="end">1200</text>
+<path d="M80 120.0h900" stroke="#d9e2ed"/>
+<text x="68" y="125.0" text-anchor="end">1400</text>
+<path d="M80 325.7h900" stroke="#c2410c" stroke-dasharray="6 5" stroke-width="2"/>
+<text x="992" y="330.7" fill="#c2410c">500</text>
+<text x="192.5" y="470" text-anchor="middle">5</text>
+<text x="305.0" y="470" text-anchor="middle">10</text>
+<text x="417.5" y="470" text-anchor="middle">15</text>
+<text x="485.0" y="470" text-anchor="middle">18</text>
+<text x="530.0" y="470" text-anchor="middle">20</text>
+<text x="552.5" y="470" text-anchor="middle">21</text>
+<text x="575.0" y="470" text-anchor="middle">22</text>
+<text x="597.5" y="470" text-anchor="middle">23</text>
+<text x="620.0" y="470" text-anchor="middle">24</text>
+<text x="642.5" y="470" text-anchor="middle">25</text>
+<text x="755.0" y="470" text-anchor="middle">30</text>
+<text x="980.0" y="470" text-anchor="middle">40</text>
+<text x="530" y="508" text-anchor="middle">동시 진행 객실 수</text>
+<path d="M640 56h30" stroke="#1862c6" stroke-width="4"/>
+<text x="680" y="61" fill="#1862c6" font-weight="700">제출 응답</text>
+<circle cx="192.5" cy="430.6" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>5개 객실 제출 응답 P95 41.1ms</title></circle>
+<circle cx="305.0" cy="404.9" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>10개 객실 제출 응답 P95 153.7ms</title></circle>
+<circle cx="305.0" cy="411.5" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>10개 객실 제출 응답 P95 124.7ms</title></circle>
+<circle cx="417.5" cy="391.4" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>15개 객실 제출 응답 P95 212.5ms</title></circle>
+<circle cx="417.5" cy="382.9" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>15개 객실 제출 응답 P95 249.9ms</title></circle>
+<circle cx="485.0" cy="359.7" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>18개 객실 제출 응답 P95 351.2ms</title></circle>
+<circle cx="530.0" cy="339.9" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>20개 객실 제출 응답 P95 437.8ms</title></circle>
+<circle cx="530.0" cy="359.1" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>20개 객실 제출 응답 P95 354.0ms</title></circle>
+<circle cx="530.0" cy="370.2" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>20개 객실 제출 응답 P95 305.2ms</title></circle>
+<circle cx="552.5" cy="345.8" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>21개 객실 제출 응답 P95 412.1ms</title></circle>
+<circle cx="575.0" cy="360.1" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>22개 객실 제출 응답 P95 349.7ms</title></circle>
+<circle cx="575.0" cy="340.2" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>22개 객실 제출 응답 P95 436.6ms</title></circle>
+<circle cx="597.5" cy="314.7" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>23개 객실 제출 응답 P95 548.4ms</title></circle>
+<circle cx="620.0" cy="334.2" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>24개 객실 제출 응답 P95 463.0ms</title></circle>
+<circle cx="642.5" cy="314.6" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>25개 객실 제출 응답 P95 548.8ms</title></circle>
+<circle cx="642.5" cy="290.9" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>25개 객실 제출 응답 P95 652.4ms</title></circle>
+<circle cx="755.0" cy="269.7" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>30개 객실 제출 응답 P95 744.9ms</title></circle>
+<circle cx="980.0" cy="163.1" r="5" stroke="#1862c6" fill="white" stroke-width="2"><title>40개 객실 제출 응답 P95 1211.3ms</title></circle>
+<polyline points="192.5,430.6 305.0,408.2 417.5,387.2 485.0,359.7 530.0,359.1 552.5,345.8 575.0,350.1 597.5,314.7 620.0,334.2 642.5,302.7 755.0,269.7 980.0,163.1" stroke="#1862c6" stroke-width="2.5" fill="none"/>
+<path d="M808 56h30" stroke="#087660" stroke-width="4"/>
+<text x="848" y="61" fill="#087660" font-weight="700">네 명 전원 수신</text>
+<circle cx="192.5" cy="430.5" r="5" stroke="#087660" fill="white" stroke-width="2"><title>5개 객실 네 명 전원 수신 P95 41.7ms</title></circle>
+<circle cx="305.0" cy="404.0" r="5" stroke="#087660" fill="white" stroke-width="2"><title>10개 객실 네 명 전원 수신 P95 157.6ms</title></circle>
+<circle cx="305.0" cy="409.8" r="5" stroke="#087660" fill="white" stroke-width="2"><title>10개 객실 네 명 전원 수신 P95 132.3ms</title></circle>
+<circle cx="417.5" cy="383.7" r="5" stroke="#087660" fill="white" stroke-width="2"><title>15개 객실 네 명 전원 수신 P95 246.3ms</title></circle>
+<circle cx="417.5" cy="372.3" r="5" stroke="#087660" fill="white" stroke-width="2"><title>15개 객실 네 명 전원 수신 P95 296.1ms</title></circle>
+<circle cx="485.0" cy="346.2" r="5" stroke="#087660" fill="white" stroke-width="2"><title>18개 객실 네 명 전원 수신 P95 410.3ms</title></circle>
+<circle cx="530.0" cy="336.2" r="5" stroke="#087660" fill="white" stroke-width="2"><title>20개 객실 네 명 전원 수신 P95 454.0ms</title></circle>
+<circle cx="530.0" cy="353.9" r="5" stroke="#087660" fill="white" stroke-width="2"><title>20개 객실 네 명 전원 수신 P95 376.8ms</title></circle>
+<circle cx="530.0" cy="360.7" r="5" stroke="#087660" fill="white" stroke-width="2"><title>20개 객실 네 명 전원 수신 P95 346.9ms</title></circle>
+<circle cx="552.5" cy="339.9" r="5" stroke="#087660" fill="white" stroke-width="2"><title>21개 객실 네 명 전원 수신 P95 437.8ms</title></circle>
+<circle cx="575.0" cy="357.2" r="5" stroke="#087660" fill="white" stroke-width="2"><title>22개 객실 네 명 전원 수신 P95 362.1ms</title></circle>
+<circle cx="575.0" cy="337.9" r="5" stroke="#087660" fill="white" stroke-width="2"><title>22개 객실 네 명 전원 수신 P95 446.6ms</title></circle>
+<circle cx="597.5" cy="312.5" r="5" stroke="#087660" fill="white" stroke-width="2"><title>23개 객실 네 명 전원 수신 P95 557.7ms</title></circle>
+<circle cx="620.0" cy="332.7" r="5" stroke="#087660" fill="white" stroke-width="2"><title>24개 객실 네 명 전원 수신 P95 469.5ms</title></circle>
+<circle cx="642.5" cy="293.8" r="5" stroke="#087660" fill="white" stroke-width="2"><title>25개 객실 네 명 전원 수신 P95 639.6ms</title></circle>
+<circle cx="642.5" cy="287.9" r="5" stroke="#087660" fill="white" stroke-width="2"><title>25개 객실 네 명 전원 수신 P95 665.4ms</title></circle>
+<circle cx="755.0" cy="266.3" r="5" stroke="#087660" fill="white" stroke-width="2"><title>30개 객실 네 명 전원 수신 P95 759.8ms</title></circle>
+<circle cx="980.0" cy="163.1" r="5" stroke="#087660" fill="white" stroke-width="2"><title>40개 객실 네 명 전원 수신 P95 1211.6ms</title></circle>
+<polyline points="192.5,430.5 305.0,406.9 417.5,378.0 485.0,346.2 530.0,353.9 552.5,339.9 575.0,347.6 597.5,312.5 620.0,332.7 642.5,290.9 755.0,266.3 980.0,163.1" stroke="#087660" stroke-width="2.5" fill="none"/>
+</g></svg>

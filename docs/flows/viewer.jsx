@@ -4,10 +4,10 @@ import { BaseEdge, ReactFlow, Background, Handle, MarkerType, ReactFlowProvider,
 import "@xyflow/react/dist/style.css";
 import "./viewer.css";
 import { details } from "./detail-layouts.mjs";
-import { flows } from "./flows.mjs";
+import { flows, localSource } from "./flows.mjs";
 
-const titles = ["전체 흐름", "진입", "객실", "접속과 이탈", "게임", "서버 구조"];
-const colors = ["#4f46e5", "#2563eb", "#0d9488", "#dd7026", "#7c3aed", "#0369a1"];
+const titles = ["전체 흐름", "진입", "객실", "접속과 이탈", "게임", "서버 구조", "객실 내부"];
+const colors = ["#4f46e5", "#2563eb", "#0d9488", "#dd7026", "#7c3aed", "#0369a1", "#107358"];
 const ports = { l: "left", r: "right", t: "top", b: "bottom" };
 
 // 영역은 전체 지도와 같은 좌표계를 사용한다. 경계는 분기선 뒤에 그린다.
@@ -136,8 +136,8 @@ const detours = {
   "6-9": { d: "M475 785 C475 898 635 893 835 903", x: 623, y: 894 },
 };
 
-const starts = ["home", "home", "lobby", "first", "start", "register"];
-const ends = [["rank", "solo", "result"], ["result"], [], ["closed", "result"], ["rank", "solo"], ["stop"]];
+const starts = ["home", "home", "lobby", "first", "start", "edge", "register"];
+const ends = [["rank", "solo", "result"], ["result"], [], ["closed", "result"], ["rank", "solo"], [], ["stop"]];
 
 function Route({ data, style, markerEnd, label, labelStyle, labelBgStyle }) {
   return (
@@ -238,13 +238,13 @@ function Step({ data }) {
             ? "⚑　종료"
             : data.terminal === "link"
               ? "↗　상세 이동"
-              : titles[group]}
+              : data.group === 5 ? tag.split(" ")[0] : titles[group]}
       </small>
       <strong>{label}</strong>
       <div>{sublabel}</div>
       <footer>
         {tag.split(" / ").map((value) => (
-          <span key={value} data-status={value.slice(3)}>
+          <span key={value} data-runtime={value.split(" ")[0]} data-status={value.slice(value.indexOf(" ") + 1)}>
             {value}
           </span>
         ))}
@@ -303,10 +303,10 @@ function MapView({ page, change }) {
           {detail.tag}
           <p>{detail.sublabel}</p>
           <p>{detail.explanation}</p>
-          {detail.sources.map((s) => (
+          {detail.sources.filter((s, i, all) => all.findIndex((other) => other.path === s.path) === i).map((s) => (
             <a
               key={s.path}
-              href={!flows[detail.group - 1].meta.repository ? "../../" + s.path :
+              href={localSource(s) || !flows[detail.group - 1].meta.repository ? "../../" + s.path :
                 flows[0].meta.repository.url.replace(/\.git$/, "") +
                 "/blob/" +
                 flows[0].meta.repository.revision +
@@ -350,7 +350,11 @@ function App() {
             </button>
           ))}
         </nav>
-        <div>FE 프론트엔드　BE 백엔드</div>
+        <div className="legend">
+          <span data-runtime="FE">FE 웹</span>
+          <span data-runtime="Go">Go 객실과 게임</span>
+          <span data-runtime="FastAPI">FastAPI 외부 진입과 계정</span>
+        </div>
       </header>
       <ReactFlowProvider key={page}>
         <MapView page={page} change={change} />

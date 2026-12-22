@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { bundle } from "./build.mjs";
-import { flows } from "./flows.mjs";
+import { flows, localSource } from "./flows.mjs";
 
 const archify = process.env.ARCHIFY ?? join(homedir(), ".codex/skills/archify/bin/archify.mjs");
 const output = resolve("docs/flows");
@@ -15,12 +15,15 @@ const cwd = mkdtempSync(join(folder, "build-"));
 for (const flow of flows) {
   const html = flow.meta.output;
   const file = html.replace(".html", ".json");
-  // 서버 구조는 현재 작업 트리의 파일을 지도에서 직접 연결한다.
-  const candidate = flow.meta.repository ? flow : {
+  // 커밋된 근거는 Archify가 검증한다. 작업 트리의 근거는 존재를 검사하고 지도에서 직접 연결한다.
+  const candidate = {
     ...flow,
     nodes: flow.nodes.map(({ sources, ...node }) => {
       for (const { path } of sources) accessSync(path);
-      return node;
+      if (!flow.meta.repository) return node;
+      const committed = sources.filter((s) => !localSource(s));
+      if (!committed.length) throw new Error(node.id + "의 커밋 근거가 없습니다.");
+      return { ...node, sources: committed };
     }),
   };
   writeFileSync(join(cwd, file), JSON.stringify(candidate, null, 2));
