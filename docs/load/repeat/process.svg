@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="678" role="img">
+<title>게임 중 프로세스별 CPU 사용률</title><rect width="100%" height="100%" fill="#f6f8fc"/>
+<g font-family="Apple SD Gothic Neo, sans-serif" fill="#172e44" font-size="17">
+<text x="32" y="41" font-weight="bold" font-size="24">게임 중 프로세스별 CPU 사용률</text>
+<text x="32" y="73">lite 할당량 기준입니다. 파랑은 FastAPI, 초록은 Go이며 숫자는 각각의 중앙값입니다.</text>
+<text x="60" y="138" text-anchor="middle" fill="#172e44">5개</text>
+<text x="120" y="128" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="109" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="109" width="267.072" height="26" fill="#325fbb"/>
+<text x="308.536" y="128" text-anchor="middle" fill="white">34.2%</text>
+<rect x="442.072" y="109" width="194.06400000000002" height="26" fill="#007965"/>
+<text x="539.104" y="128" text-anchor="middle" fill="white">24.9%</text>
+<text x="120" y="159" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="140" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="140" width="219.063" height="26" fill="#325fbb"/>
+<text x="284.5315" y="159" text-anchor="middle" fill="white">28.1%</text>
+<rect x="394.063" y="140" width="155.49300000000002" height="26" fill="#007965"/>
+<text x="471.8095" y="159" text-anchor="middle" fill="white">19.9%</text>
+<text x="60" y="219" text-anchor="middle" fill="#172e44">10개</text>
+<text x="120" y="209" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="190" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="190" width="404.43" height="26" fill="#325fbb"/>
+<text x="377.21500000000003" y="209" text-anchor="middle" fill="white">51.9%</text>
+<rect x="579.4300000000001" y="190" width="281.30699999999996" height="26" fill="#007965"/>
+<text x="720.0835000000001" y="209" text-anchor="middle" fill="white">36.1%</text>
+<text x="120" y="240" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="221" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="221" width="341.05499999999995" height="26" fill="#325fbb"/>
+<text x="345.5275" y="240" text-anchor="middle" fill="white">43.7%</text>
+<rect x="516.055" y="221" width="237.93900000000002" height="26" fill="#007965"/>
+<text x="635.0245" y="240" text-anchor="middle" fill="white">30.5%</text>
+<text x="60" y="300" text-anchor="middle" fill="#172e44">15개</text>
+<text x="120" y="290" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="271" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="271" width="433.485" height="26" fill="#325fbb"/>
+<text x="391.7425" y="290" text-anchor="middle" fill="white">55.6%</text>
+<rect x="608.485" y="271" width="326.54699999999997" height="26" fill="#007965"/>
+<text x="771.7585" y="290" text-anchor="middle" fill="white">41.9%</text>
+<text x="120" y="321" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="302" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="302" width="420.73199999999997" height="26" fill="#325fbb"/>
+<text x="385.366" y="321" text-anchor="middle" fill="white">53.9%</text>
+<rect x="595.732" y="302" width="298.34999999999997" height="26" fill="#007965"/>
+<text x="744.9069999999999" y="321" text-anchor="middle" fill="white">38.2%</text>
+<text x="60" y="381" text-anchor="middle" fill="#172e44">20개</text>
+<text x="120" y="371" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="352" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="352" width="450.645" height="26" fill="#325fbb"/>
+<text x="400.3225" y="371" text-anchor="middle" fill="white">57.8%</text>
+<rect x="625.645" y="352" width="317.49899999999997" height="26" fill="#007965"/>
+<text x="784.3945" y="371" text-anchor="middle" fill="white">40.7%</text>
+<text x="120" y="402" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="383" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="383" width="441.012" height="26" fill="#325fbb"/>
+<text x="395.506" y="402" text-anchor="middle" fill="white">56.5%</text>
+<rect x="616.012" y="383" width="314.26200000000006" height="26" fill="#007965"/>
+<text x="773.143" y="402" text-anchor="middle" fill="white">40.3%</text>
+<text x="60" y="462" text-anchor="middle" fill="#172e44">22개</text>
+<text x="120" y="452" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="433" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="433" width="449.592" height="26" fill="#325fbb"/>
+<text x="399.796" y="452" text-anchor="middle" fill="white">57.6%</text>
+<rect x="624.592" y="433" width="322.72499999999997" height="26" fill="#007965"/>
+<text x="785.9544999999999" y="452" text-anchor="middle" fill="white">41.4%</text>
+<text x="120" y="483" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="464" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="464" width="454.623" height="26" fill="#325fbb"/>
+<text x="402.3115" y="483" text-anchor="middle" fill="white">58.3%</text>
+<rect x="629.623" y="464" width="318.63" height="26" fill="#007965"/>
+<text x="788.9380000000001" y="483" text-anchor="middle" fill="white">40.9%</text>
+<text x="60" y="543" text-anchor="middle" fill="#172e44">25개</text>
+<text x="120" y="533" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="514" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="514" width="446.628" height="26" fill="#325fbb"/>
+<text x="398.31399999999996" y="533" text-anchor="middle" fill="white">57.3%</text>
+<rect x="621.6279999999999" y="514" width="324.909" height="26" fill="#007965"/>
+<text x="784.0825" y="533" text-anchor="middle" fill="white">41.7%</text>
+<text x="120" y="564" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="545" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="545" width="454.34999999999997" height="26" fill="#325fbb"/>
+<text x="402.17499999999995" y="564" text-anchor="middle" fill="white">58.2%</text>
+<rect x="629.3499999999999" y="545" width="321.204" height="26" fill="#007965"/>
+<text x="789.9519999999999" y="564" text-anchor="middle" fill="white">41.2%</text>
+<text x="60" y="624" text-anchor="middle" fill="#172e44">30개</text>
+<text x="120" y="614" text-anchor="middle" fill="#172e44">변경 전</text>
+<rect x="175" y="595" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="595" width="452.94599999999997" height="26" fill="#325fbb"/>
+<text x="401.47299999999996" y="614" text-anchor="middle" fill="white">58.1%</text>
+<rect x="627.9459999999999" y="595" width="322.803" height="26" fill="#007965"/>
+<text x="789.3474999999999" y="614" text-anchor="middle" fill="white">41.4%</text>
+<text x="120" y="645" text-anchor="middle" fill="#172e44">변경 후</text>
+<rect x="175" y="626" width="780" height="26" fill="#e3e8f1"/>
+<rect x="175" y="626" width="458.601" height="26" fill="#325fbb"/>
+<text x="404.3005" y="645" text-anchor="middle" fill="white">58.8%</text>
+<rect x="633.601" y="626" width="316.017" height="26" fill="#007965"/>
+<text x="791.6095" y="645" text-anchor="middle" fill="white">40.5%</text>
+</g></svg>

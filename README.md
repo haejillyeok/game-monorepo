@@ -1,12 +1,12 @@
 # 해질녘
 
-Next.js 웹과 FastAPI 게임 서버를 함께 개발하는 저장소입니다.
+Next.js 웹, FastAPI 공개 API와 [Go 게임 서버](apps/api/game/README.md)를 함께 개발하는 저장소입니다.
 
 [사용자 분기 흐름도](#사용자-분기-흐름도) | [데이터베이스 ERD](#데이터베이스-erd) | [게임 부하 테스트](#로컬-게임-부하-테스트) | [결정 기록](#결정-기록)
 
 ## 로컬 실행
 
-mise와 GNU Make를 설치한 뒤 저장소 루트에서 실행합니다.
+mise, GNU Make와 SQLite 빌드용 C 컴파일러를 설치한 뒤 저장소 루트에서 실행합니다.
 
 ```sh
 mise trust
@@ -21,27 +21,31 @@ make dev
 | 명령 | 대상 | 동작 |
 | --- | --- | --- |
 | `make setup` | 웹 + API | mise 도구와 두 앱의 의존성을 설치합니다. |
-| `make dev` | 웹 + API | 로컬 DB 마이그레이션을 적용한 뒤 Next.js와 FastAPI 개발 서버를 함께 실행합니다. |
-| `make test` | 웹 + API | ERD 범례, 웹, API, 로컬 D1 배치 테스트를 실행합니다. |
+| `make dev` | 웹 + API | 로컬 DB 마이그레이션을 적용한 뒤 Next.js, Go와 FastAPI를 함께 실행합니다. |
+| `make test` | 웹 + API | ERD 범례, 웹, Go 경쟁 상태 검사, Python 호환성과 로컬 D1 배치 테스트를 실행합니다. |
 | `make setup-api` | API | mise 도구를 설치하고 API 가상환경의 의존성을 잠금 파일에 맞춥니다. |
 | `make migrate` | 로컬 DB | SQLite에 미적용 SQL을 실행하고 필수 테이블과 열을 확인합니다. |
 | `make reset-local-db` | 로컬 DB | 기존 SQLite 파일을 같은 폴더에 백업하고 빈 DB를 만듭니다. |
 
 `make migrate`는 [마이그레이션](db/migrations/)을 번호순으로 적용합니다. 이미 적용한 SQL은 수정해도 다시 실행되지 않습니다. 마이그레이션 후에도 이전 개발용 스키마가 호환되지 않으면 개발 서버와 Docker Compose를 종료한 뒤 `make reset-local-db`를 실행하세요. 이전 데이터는 출력된 `.bak` 파일에 남습니다.
 
+FastAPI가 8000번에서 HTTP와 WebSocket을 받습니다. 같은 컨테이너 안에서 객실과 게임 요청을 Unix 소켓으로 Go에 전달합니다. Go 코드를 바꾸면 개발 서버를 다시 시작합니다. [통합 배포 구조](apps/api/docs/adr/0057-fastapi-gateway.md)에서 서버별 역할을 확인할 수 있습니다.
+
 API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 
 ## 로컬 게임 부하 테스트
 
-[서버 최적화 요약](docs/optimization.md) | [최적화 보고서 HTML 다운로드](.archify/explainer-optimization-20261220-151856/optimization.html?raw=true)
+[![lite에서 판 이력 저장 변경 전후의 HTTP P95](docs/load/repeat/response.svg)](docs/load-test.md)
 
-[부하 테스트 결과와 실행 방법](docs/load-test.md) | [부하 테스트 HTML](.archify/explainer-capacity-20261220-004310/capacity.html) | [측정 데이터](.archify/explainer-capacity-20261220-004310)
+[이전 Python 서버 최적화 요약](docs/optimization.md) | [최적화 보고서 HTML 다운로드](.archify/explainer-optimization-20261220-151856/optimization.html?raw=true)
+
+[HTTP 처리와 CPU 비교](docs/load/http.svg) | [이전 CPU와 메모리 측정](docs/load/usage.svg) | [lite 동시 객실 수와 지연 측정](docs/load-test.md) | [Go 통합 배포 전후 비교](docs/load-test-details.md#go-통합-배포-전후) | [이전 Python 서버 부하 테스트 HTML](.archify/explainer-capacity-20261220-004310/capacity.html) | [이전 측정 데이터](.archify/explainer-capacity-20261220-004310)
 
 ## 사용자 분기 흐름도
 
 [![진입, 객실, 게임, 접속과 이탈에 따른 사용자 흐름과 구현 상태](docs/flows/map.png)](docs/flows/map.png)
 
-[서버 구조 보기](docs/flows/server.png) | [상세 흐름도 열기와 갱신 방법](docs/flows/README.md)
+[Go와 FastAPI 서버 구조](docs/flows/server.png) | [Go 객실 내부](docs/flows/runtime.png) | [상세 흐름도 열기와 갱신 방법](docs/flows/README.md)
 
 ## 데이터베이스 ERD
 
@@ -52,7 +56,7 @@ API를 Docker로 실행하려면 `docker compose up --build`를 사용합니다.
 ## 결정 기록
 
 - [끝말잇기 결정 기록](docs/adr/README.md)
-- [FastAPI 아키텍처 결정 기록](apps/api/docs/adr/README.md)
+- [API 아키텍처 결정 기록](apps/api/docs/adr/README.md)
 - [웹 아키텍처 결정 기록](apps/web/docs/adr/README.md)
 - [ADR과 구현 대조 결과 (2026년 12월 17일)](docs/adr-review.md)
 

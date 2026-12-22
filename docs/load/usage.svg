@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1130 477" role="img" aria-labelledby="title description">
+<title id="title">동시 객실 수에 따른 지연과 자원 사용률</title>
+<desc id="description">단어 제출 후 네 명이 모두 받기까지 걸린 시간과 컨테이너 CPU, 메모리, 처리량을 같은 구간에 측정했다.</desc>
+<style>text{font:16px system-ui,sans-serif;fill:#1e344d;font-variant-numeric:tabular-nums} .head{font-weight:650} .row:hover .bg{fill:#eef6ff}</style>
+<rect width="1130" height="477" fill="#f8fafc" rx="16"/>
+<text x="30" y="42" style="font-size:23px;font-weight:750">게임 진행 중 응답 시간과 자원 사용률</text>
+<text x="1100" y="41" text-anchor="end">4인 객실 / 8라운드 / 회차별 실측</text>
+<text class="head" x="30" y="88">객실</text>
+<text class="head" x="121" y="88">전원 수신 P95</text>
+<text class="head" x="393" y="88">CPU 할당량 사용</text>
+<text class="head" x="595" y="88">CPU 제한 주기</text>
+<text class="head" x="793" y="88">메모리 사용</text>
+<text class="head" x="995" y="88">초당 제출</text>
+<g class="row"><rect x="16" y="101" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="128" text-anchor="end" class="head">5</text>
+<rect x="121" y="117" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="117" width="5.2" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="128">41.7ms</text>
+<rect x="393" y="117" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="117" width="16.2" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="128">16.6%</text>
+<rect x="595" y="117" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="117" width="0.0" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="128">0.0%</text>
+<rect x="793" y="117" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="117" width="34.2" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="128">34.9%</text>
+<path d="M183.7 113v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="128" text-anchor="end">17.1</text></g>
+<g class="row"><rect x="16" y="147" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="174" text-anchor="end" class="head">10</text>
+<rect x="121" y="163" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="163" width="19.8" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="174">157.6ms</text>
+<rect x="393" y="163" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="163" width="78.9" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="174">80.5%</text>
+<rect x="595" y="163" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="163" width="51.7" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="174">52.8%</text>
+<rect x="793" y="163" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="163" width="35.9" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="174">36.7%</text>
+<path d="M183.7 159v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="174" text-anchor="end">30.1</text></g>
+<g class="row"><rect x="16" y="193" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="220" text-anchor="end" class="head">15</text>
+<rect x="121" y="209" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="209" width="30.9" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="220">246.3ms</text>
+<rect x="393" y="209" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="209" width="93.1" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="220">95.0%</text>
+<rect x="595" y="209" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="209" width="80.1" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="220">81.7%</text>
+<rect x="793" y="209" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="209" width="37.0" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="220">37.8%</text>
+<path d="M183.7 205v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="220" text-anchor="end">39.9</text></g>
+<g class="row"><rect x="16" y="239" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="266" text-anchor="end" class="head">20</text>
+<rect x="121" y="255" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="255" width="57.0" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="266">454.0ms</text>
+<rect x="393" y="255" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="255" width="96.1" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="266">98.1%</text>
+<rect x="595" y="255" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="255" width="90.7" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="266">92.5%</text>
+<rect x="793" y="255" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="255" width="37.5" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="266">38.3%</text>
+<path d="M183.7 251v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="266" text-anchor="end">40.3</text></g>
+<g class="row"><rect x="16" y="285" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="312" text-anchor="end" class="head">25</text>
+<rect x="121" y="301" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="301" width="80.2" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="312">639.6ms</text>
+<rect x="393" y="301" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="301" width="97.4" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="312">99.4%</text>
+<rect x="595" y="301" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="301" width="95.5" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="312">97.5%</text>
+<rect x="793" y="301" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="301" width="38.5" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="312">39.3%</text>
+<path d="M183.7 297v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="312" text-anchor="end">40.0</text></g>
+<g class="row"><rect x="16" y="331" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="358" text-anchor="end" class="head">30</text>
+<rect x="121" y="347" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="347" width="95.3" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="358">759.8ms</text>
+<rect x="393" y="347" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="347" width="97.1" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="358">99.1%</text>
+<rect x="595" y="347" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="347" width="95.1" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="358">97.0%</text>
+<rect x="793" y="347" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="347" width="40.4" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="358">41.3%</text>
+<path d="M183.7 343v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="358" text-anchor="end">40.6</text></g>
+<g class="row"><rect x="16" y="377" width="1098" height="44" rx="5" fill="white" class="bg"/>
+<text x="62" y="404" text-anchor="end" class="head">40</text>
+<rect x="121" y="393" width="152" height="12" rx="4" fill="#e9eef6"/>
+<rect x="121" y="393" width="152.0" height="12" rx="4" fill="#0866b3"/>
+<text x="283" y="404">1211.6ms</text>
+<rect x="393" y="393" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="393" y="393" width="97.7" height="12" rx="4" fill="#0b8069"/>
+<text x="501" y="404">99.7%</text>
+<rect x="595" y="393" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="595" y="393" width="97.4" height="12" rx="4" fill="#cf681d"/>
+<text x="703" y="404">99.4%</text>
+<rect x="793" y="393" width="98" height="12" rx="4" fill="#e9eef6"/>
+<rect x="793" y="393" width="41.4" height="12" rx="4" fill="#6955bb"/>
+<text x="901" y="404">42.2%</text>
+<path d="M183.7 389v20" stroke="#c2410c" stroke-width="2"/>
+<text x="1068" y="404" text-anchor="end">36.2</text></g>
+<text x="30" y="462" style="font-size:14px">세로선은 500ms 기준입니다. CPU 제한 주기는 할당량을 소진해 실행이 제한된 주기의 비율이며 메모리는 판 종료 직후의 값입니다.</text>
+</svg>

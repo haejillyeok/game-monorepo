@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="838" viewBox="0 0 1480 838" role="img" aria-labelledby="title desc">
-<title id="title">해질녘 / 인프라와 운영 배포</title><desc id="desc">GitHub에서 승인한 웹 번들은 Worker에, Docker 이미지는 레지스트리를 거쳐 FastAPI 컨테이너에 배포된다. Worker가 API 바인딩으로 GameApi를 호출하면 FastAPI 컨테이너로 요청이 전달된다. Pulumi가 Worker, GameApi 네임스페이스, 컨테이너, D1과 R2를 관리하며 Cloudflare R2에 운영 스택 상태를 보관한다.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1790" height="948" viewBox="0 0 1790 948" role="img" aria-labelledby="title desc">
+<title id="title">해질녘 / 인프라와 운영 배포</title><desc id="desc">GitHub에서 승인한 웹 번들은 Worker에, Docker 이미지는 레지스트리를 거쳐 Go와 FastAPI를 함께 실행하는 컨테이너에 배포된다. Worker가 GameApi를 통해 FastAPI로 HTTP와 WebSocket 요청을 보낸다. FastAPI는 계정과 명세를 처리하고 객실과 게임 요청을 Unix 소켓으로 Go에 전달한다. Pulumi가 Worker, GameApi 네임스페이스, 컨테이너, D1과 R2를 관리하며 Cloudflare R2에 운영 스택 상태를 보관한다.</desc>
 <defs>
   <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#495d70"/></marker>
   <g id="browser"><rect x="-15" y="-12" width="30" height="24" rx="2"/><path d="M-15-5h30M-11-8h2m3 0h2"/></g>
   <g id="bolt"><path d="M3-17-13 3h12l-3 14L14-5H2Z"/></g>
   <g id="cube"><path d="m0-16 15 8v16L0 16l-15-8V-8Zm0 16 15-8M0 0-15-8M0 0v16"/></g>
   <g id="box"><rect x="-16" y="-12" width="32" height="24" rx="2"/><path d="M-10-7V7m7-14V7m7-14V7m7-14V7"/></g>
+  <g id="gamepad"><path d="M-11-10H11Q15-10 17 6Q18 17 8 8L5 5H-5L-8 8Q-18 17-17 6Q-15-10-11-10Z"/><path d="M-12-2h8m-4-4v8m14-2h1m3-5h1"/></g>
+  <g id="account"><circle cy="-7" r="7"/><path d="M-14 14v-3Q-14 3 0 3T14 11v3Z"/></g>
   <g id="disk"><ellipse cy="-10" rx="14" ry="6"/><path d="M-14-10v20c0 8 28 8 28 0v-20M-14 0c0 8 28 8 28 0"/></g>
   <g id="cloud"><path d="M-14 8h26a7 7 0 0 0 0-14 11 11 0 0 0-21-1 8 8 0 0 0-5 15Z"/></g>
   <g id="flow"><circle cx="-9" cy="-8" r="4"/><circle cx="10" cy="-8" r="4"/><circle cx="10" cy="10" r="4"/><path d="M-5-8h11M-9-4v7q0 7 7 7h8"/></g>
@@ -17,14 +19,14 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
 .name{font-size:18px;font-weight:700}.sub{font-size:14px;fill:#526476}.edge{font-size:14px;fill:#354b61}.line{fill:none;stroke:#495d70;stroke-width:1.8;marker-end:url(#arrow)}.icon{stroke:white;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .infra{fill:none;stroke:#794696;stroke-width:2.5;marker-end:url(#infra-arrow)}
 </style>
-<rect width="1480" height="838" fill="white"/>
+<rect width="1790" height="948" fill="white"/>
 <path d="M655 38h38" class="line" stroke-dasharray="5 4"/><text x="705" y="43" class="sub">버전 배포 / SQL 적용</text>
 <path d="M905 38h38" class="infra"/><text x="955" y="43" class="sub">인프라 변경</text>
 <text x="26" y="43" font-size="26" font-weight="700">해질녘 / 인프라와 운영 배포</text>
-<rect x="25" y="147" width="579" height="570" fill="#f9fafb" stroke="#50657a" stroke-width="1.6"/>
+<rect x="25" y="147" width="579" height="680" fill="#f9fafb" stroke="#50657a" stroke-width="1.6"/>
 <rect x="25.0" y="147" width="36" height="36" fill="#50657a"/><use href="#flow" class="icon" transform="translate(43 165) scale(.78)"/>
 <text x="72" y="172" class="name" text-anchor="start">GitHub Actions</text>
-<rect x="644" y="147" width="810" height="665" fill="#fefbf8" stroke="#b75b0a" stroke-width="1.6"/>
+<rect x="644" y="147" width="1120" height="775" fill="#fefbf8" stroke="#b75b0a" stroke-width="1.6"/>
 <rect x="644.0" y="147" width="36" height="36" fill="#b75b0a"/><use href="#cloud" class="icon" transform="translate(662 165) scale(.78)"/>
 <text x="691" y="172" class="name" text-anchor="start">Cloudflare</text>
 <rect x="1215.0" y="70" width="40" height="40" fill="#50657a"/><use href="#browser" class="icon" transform="translate(1235 90) scale(.78)"/>
@@ -48,7 +50,8 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
 <rect x="370.0" y="422" width="40" height="40" fill="#50657a"/><use href="#approve" class="icon" transform="translate(390 442) scale(.78)"/>
 <text x="422" y="441" class="name" text-anchor="start">수동 승인</text>
 <text x="422" y="462" class="sub" text-anchor="start">prod-api</text>
-<path d="M44 490H582" stroke="#dce2e6"/>
+<g transform="translate(0 110)">
+<path d="M44 435H582" stroke="#dce2e6"/>
 <text x="46" y="543" class="name" text-anchor="start">DB</text>
 <rect x="114.0" y="518" width="40" height="40" fill="#50657a"/><use href="#flow" class="icon" transform="translate(134 538) scale(.78)"/>
 <text x="166" y="537" class="name" text-anchor="start">SQL 마이그레이션</text>
@@ -66,6 +69,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
 <rect x="370.0" y="633" width="40" height="40" fill="#50657a"/><use href="#approve" class="icon" transform="translate(390 653) scale(.78)"/>
 <text x="422" y="652" class="name" text-anchor="start">수동 승인</text>
 <text x="422" y="673" class="sub" text-anchor="start">prod-infra</text>
+</g>
 <path d="M522 250H1210" class="line" stroke-dasharray="5 4"/>
 <text x="815" y="237" class="edge" text-anchor="start">Wrangler / 웹 번들 배포</text>
 <rect x="1215.0" y="230" width="40" height="40" fill="#b75b0a"/><use href="#bolt" class="icon" transform="translate(1235 250) scale(.78)"/>
@@ -76,11 +80,30 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
 <rect x="713.0" y="422" width="40" height="40" fill="#b75b0a"/><use href="#box" class="icon" transform="translate(733 442) scale(.78)"/>
 <text x="764" y="440" class="name" text-anchor="start">Registry</text>
 <text x="764" y="462" class="sub" text-anchor="start">커밋 SHA 태그</text>
-<path d="M861 442H1210" class="line" stroke-dasharray="5 4"/>
 <text x="920" y="429" class="edge" text-anchor="start">이미지 적용</text>
-<rect x="1215.0" y="422" width="40" height="40" fill="#b75b0a"/><use href="#box" class="icon" transform="translate(1235 442) scale(.78)"/>
-<text x="1266" y="440" class="name" text-anchor="start">FastAPI 컨테이너</text>
-<text x="1266" y="462" class="sub" text-anchor="start">Uvicorn :8000</text>
+<g id="api-container">
+  <rect x="1196" y="399" width="542" height="178" fill="#fff" stroke="#b75b0a" stroke-width="1.6"/>
+  <path d="M861 442H1210" class="line" stroke-dasharray="5 4"/>
+  <rect x="1215" y="422" width="40" height="40" fill="#b75b0a"/>
+  <use href="#box" class="icon" transform="translate(1235 442) scale(.78)"/>
+  <text x="1266" y="440" class="name">API 컨테이너</text>
+  <text x="1266" y="462" class="sub">한 이미지에서 두 프로세스 실행</text>
+  <path d="M1235 465V506" class="line"/>
+  <g id="fastapi-server">
+    <rect x="1215" y="511" width="40" height="40" fill="#107358"/>
+    <use href="#account" class="icon" transform="translate(1235 531) scale(.78)"/>
+    <text x="1266" y="529" class="name">FastAPI :8000</text>
+    <text x="1266" y="551" class="sub">HTTP, WebSocket, 계정</text>
+  </g>
+  <path d="M1420 531H1522" class="line"/>
+  <text x="1471" y="519" class="edge" text-anchor="middle">Unix 소켓</text>
+  <g id="go-server">
+    <rect x="1527" y="511" width="40" height="40" fill="#0369a1"/>
+    <use href="#gamepad" class="icon" transform="translate(1547 531) scale(.78)"/>
+    <text x="1578" y="529" class="name">Go</text>
+    <text x="1578" y="551" class="sub">객실, 게임, 실시간 상태</text>
+  </g>
+</g>
 <path d="M1235 273V322" class="line"/>
 <text x="1247" y="302" class="sub">/api/* 및 /ws</text>
 <g id="game-api-namespace">
@@ -90,22 +113,26 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
   <text x="1266" y="365" class="sub">GameApi 네임스페이스</text>
 </g>
 <path d="M1235 369V419" class="line"/>
-<path d="M1235 465V513" class="line"/>
-<text x="1247" y="484" class="sub" text-anchor="start">전적 조회 및 저장 (설계)</text>
+<path d="M1235 554V623" class="line"/>
+<path d="M1547 554V603H1250V623" class="line"/>
+<text x="1561" y="607" class="sub">객실과 판 저장</text>
+<g transform="translate(0 110)">
 <path d="M522 538H1210" class="line" stroke-dasharray="5 4"/>
 <text x="815" y="525" class="edge" text-anchor="start">Wrangler / 미적용 SQL 실행</text>
 <rect x="1215.0" y="518" width="40" height="40" fill="#b75b0a"/><use href="#disk" class="icon" transform="translate(1235 538) scale(.78)"/>
 <text x="1266" y="536" class="name" text-anchor="start">D1</text>
-<text x="1266" y="558" class="sub" text-anchor="start">운영 데이터베이스</text>
+<text x="1266" y="558" class="sub" text-anchor="start">계정, 객실 상태, 게임 기록</text>
 <rect x="532.0" y="633" width="40" height="40" fill="#78518d"/><use href="#cube" class="icon" transform="translate(552 653) scale(.78)"/>
 <text x="583" y="651" class="name" text-anchor="start"></text>
 <text x="583" y="673" class="sub" text-anchor="start"></text>
 <path d="M506 653H528" class="line" stroke-dasharray="5 4"/>
 <text x="552" y="694" class="name" text-anchor="middle">Pulumi up</text>
-<path d="M575 653H1135V267H1211" class="infra"/>
+</g>
+<path d="M575 763H1135V267H1211" class="infra"/>
 <path d="M1135 346H1211" class="infra"/>
 <path d="M1135 460H1211" class="infra"/>
-<path d="M1135 556H1211" class="infra"/>
+<path d="M1135 666H1211" class="infra"/>
+<g transform="translate(0 110)">
 <path d="M900 653V705H848V731" class="infra"/>
 <text x="783" y="639" class="edge" text-anchor="start">Pulumi / 인프라 변경 적용</text>
 <rect x="828" y="735" width="40" height="40" fill="#b75b0a"/><use href="#disk" class="icon" transform="translate(848 755) scale(.78)"/>
@@ -113,4 +140,5 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
 <text x="881" y="775" class="sub">비공개 버킷 / prod 스택 상태와 이력</text>
 <path d="M552 702V755H822" class="line" stroke-dasharray="5 4"/>
 <text x="660" y="742" class="edge">상태 읽기 및 저장</text>
+</g>
 </svg>
