@@ -7,7 +7,7 @@ setup: setup-api
 
 setup-api:
 	mise install
-	mise exec -- env -u GOROOT go -C apps/api/game mod download
+	mise exec -- cargo fetch --locked --manifest-path apps/api/Cargo.toml
 	mise exec -- uv sync --project apps/api --locked
 
 migrate:
@@ -20,7 +20,9 @@ dev: migrate
 	$(API_RUN) python -m scripts.dev
 
 test:
-	mise exec -- env -u GOROOT go -C apps/api/game test -race ./...
+	cd apps/ai && mise exec -- uv run --locked python -m pytest -q
+	mise exec -- cargo test --locked --manifest-path apps/api/Cargo.toml
 	mise exec -- node --test db/erd/legend.test.mjs
 	mise exec -- pnpm --dir apps/web test
+	$(API_RUN) python -m pytest -q scripts/load/test_compare.py
 	cd apps/api && TEST_GAME=1 TEST_WORKER=1 mise exec -- uv run --locked python -m pytest -q

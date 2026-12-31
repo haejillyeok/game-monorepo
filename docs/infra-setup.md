@@ -28,7 +28,7 @@
 | `R2_SECRET_ACCESS_KEY` | 상태 버킷 전용 비밀 액세스 키 |
 | `PULUMI_CONFIG_PASSPHRASE` | Pulumi 스택 암호화에 사용할 암호 |
 
-`prod-api`에는 `D1_API_TOKEN`과 `JWT_SECRET`도 등록합니다. FastAPI가 사용하는 `D1_API_TOKEN`에는 D1 편집 권한이 필요합니다. `JWT_SECRET`은 암호 관리자에서 별도로 생성한 32자 이상의 무작위 값으로 설정합니다. 컨테이너 구성을 조회할 수 있는 운영자는 두 값도 읽을 수 있습니다.
+`prod-api`에는 `D1_API_TOKEN`과 `JWT_SECRET`도 등록합니다. Rust API가 사용하는 `D1_API_TOKEN`에는 D1 편집 권한이 필요합니다. `JWT_SECRET`은 암호 관리자에서 별도로 생성한 32자 이상의 무작위 값으로 설정합니다. 컨테이너 구성을 조회할 수 있는 운영자는 두 값도 읽을 수 있습니다.
 
 ## 3. 첫 배포
 

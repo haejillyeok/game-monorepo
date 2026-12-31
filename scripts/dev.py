@@ -1,4 +1,4 @@
-"""개발용 웹과 통합 API를 실행하고 한쪽이 종료되면 함께 정리한다."""
+"""개발용 웹과 Rust API를 실행하고 한쪽이 종료되면 함께 정리한다."""
 import os
 import signal
 import subprocess
@@ -18,17 +18,13 @@ def stop(signum, frame):
 def build_game(directory: Path):
     settings = Settings()
     env = os.environ.copy()
-    env.pop("GOROOT", None)
-    binary = directory / "game"
-    subprocess.run(["go", "build", "-o", binary, "."], cwd="apps/api/game", env=env, check=True)
-    index = directory / "nouns.sqlite3"
-    subprocess.run([
-        ".venv/bin/python", "-c",
-        "from pathlib import Path; from domains.word_chain.noun_index import build_index; "
-        "import sys; build_index(Path(sys.argv[1]))", index,
-    ], cwd="apps/api", check=True)
+    subprocess.run(["cargo", "build", "--locked"], cwd="apps/api", check=True)
+    binary = Path("target/debug/game-api")
+    subprocess.run(
+        [".venv/bin/python", "build_assets.py", directory], cwd="apps/api", check=True,
+    )
     env.update(
-        GAME_DEV_RELOAD="1", API_HOST="127.0.0.1", API_PORT=str(settings.api_port), NOUN_INDEX=str(index),
+        API_HOST="127.0.0.1", API_PORT=str(settings.api_port), API_ASSETS=str(directory),
         DB_BACKEND=settings.db_backend, GAME_SQLITE_PATH=str(settings.sqlite_path),
         JWT_SECRET=settings.jwt_secret.get_secret_value(),
     )

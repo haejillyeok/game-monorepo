@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1790" height="948" viewBox="0 0 1790 948" role="img" aria-labelledby="title desc">
-<title id="title">해질녘 / 인프라와 운영 배포</title><desc id="desc">GitHub에서 승인한 웹 번들은 Worker에, Docker 이미지는 레지스트리를 거쳐 Go와 FastAPI를 함께 실행하는 컨테이너에 배포된다. Worker가 GameApi를 통해 FastAPI로 HTTP와 WebSocket 요청을 보낸다. FastAPI는 계정과 명세를 처리하고 객실과 게임 요청을 Unix 소켓으로 Go에 전달한다. Pulumi가 Worker, GameApi 네임스페이스, 컨테이너, D1과 R2를 관리하며 Cloudflare R2에 운영 스택 상태를 보관한다.</desc>
+<title id="title">해질녘 / 인프라와 운영 배포</title><desc id="desc">GitHub에서 승인한 웹 번들은 Worker에, Docker 이미지는 레지스트리를 거쳐 Rust를 실행하는 컨테이너에 배포된다. Worker가 GameApi를 통해 Rust API로 HTTP와 WebSocket 요청을 보낸다. Rust가 계정과 명세, 객실과 게임을 처리한다. Pulumi가 Worker, GameApi 네임스페이스, 컨테이너, D1과 R2를 관리하며 Cloudflare R2에 운영 스택 상태를 보관한다.</desc>
 <defs>
   <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#495d70"/></marker>
   <g id="browser"><rect x="-15" y="-12" width="30" height="24" rx="2"/><path d="M-15-5h30M-11-8h2m3 0h2"/></g>
@@ -87,20 +87,20 @@ text{font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic','Noto Sans CJK
   <rect x="1215" y="422" width="40" height="40" fill="#b75b0a"/>
   <use href="#box" class="icon" transform="translate(1235 442) scale(.78)"/>
   <text x="1266" y="440" class="name">API 컨테이너</text>
-  <text x="1266" y="462" class="sub">한 이미지에서 두 프로세스 실행</text>
+  <text x="1266" y="462" class="sub">Rust 프로세스 하나로 실행</text>
   <path d="M1235 465V506" class="line"/>
-  <g id="fastapi-server">
+  <g id="rust-api">
     <rect x="1215" y="511" width="40" height="40" fill="#107358"/>
     <use href="#account" class="icon" transform="translate(1235 531) scale(.78)"/>
-    <text x="1266" y="529" class="name">FastAPI :8000</text>
+    <text x="1266" y="529" class="name">Rust API :8000</text>
     <text x="1266" y="551" class="sub">HTTP, WebSocket, 계정</text>
   </g>
   <path d="M1420 531H1522" class="line"/>
-  <text x="1471" y="519" class="edge" text-anchor="middle">Unix 소켓</text>
-  <g id="go-server">
+  <text x="1471" y="519" class="edge" text-anchor="middle">대기열</text>
+  <g id="room-tasks">
     <rect x="1527" y="511" width="40" height="40" fill="#0369a1"/>
     <use href="#gamepad" class="icon" transform="translate(1547 531) scale(.78)"/>
-    <text x="1578" y="529" class="name">Go</text>
+    <text x="1578" y="529" class="name">객실 태스크</text>
     <text x="1578" y="551" class="sub">객실, 게임, 실시간 상태</text>
   </g>
 </g>

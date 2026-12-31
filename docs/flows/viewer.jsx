@@ -352,8 +352,7 @@ function App() {
         </nav>
         <div className="legend">
           <span data-runtime="FE">FE 웹</span>
-          <span data-runtime="Go">Go 객실과 게임</span>
-          <span data-runtime="FastAPI">FastAPI 외부 진입과 계정</span>
+          <span data-runtime="Rust">Rust API와 게임</span>
         </div>
       </header>
       <ReactFlowProvider key={page}>

@@ -65,7 +65,10 @@ def flatten(r):
                                "host_load", "peak_mib")}
     if r.get("calibration_us") is not None:
         values["calibration_us"] = r["calibration_us"]
-    for prefix in ("http", "ws", "all", "last_http"):
+    prefixes = ["http", "ws", "all", "last_http"]
+    if "last_all_p95" in r:
+        prefixes.append("last_all")
+    for prefix in prefixes:
         for p in (50, 95, 99):
             key = f"{prefix}_p{p}"
             values[key] = r[key]
@@ -81,7 +84,9 @@ def flatten(r):
 
 def write(path, rows):
     with path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
+        # 이전 이미지와 Rust 이미지의 프로세스별 지표는 서로 다르다.
+        fields = dict.fromkeys(key for row in rows for key in row)
+        writer = csv.DictWriter(f, fieldnames=list(fields), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -140,6 +145,9 @@ def summarize(directory):
     summary = []
     for (variant, n), trials in sorted(groups.items()):
         result = dict(variant=variant, rooms=n, trials=len(trials))
+        latencies = [trial["all_p95"] for trial in trials]
+        result["all_p95_le_500ms"] = sum(ms <= 500 for ms in latencies)
+        result["all_p95_max"] = max(latencies)
         for field in trials[0]:
             samples = [t[field] for t in trials]
             if None in samples:

@@ -25,6 +25,43 @@ def save(folder, name, parts):
     (folder / f"{name}.svg").write_text("\n".join(parts + ["</g></svg>\n"]))
 
 
+def capacity(paths, folder):
+    rows = []
+    for path in paths:
+        with path.open() as f:
+            rows.extend(csv.DictReader(f))
+    if len({r["variant"] for r in rows}) != 1 or len({r["rooms"] for r in rows}) != len(rows):
+        raise ValueError("같은 이미지에서 객실 수마다 집계한 결과를 하나씩 지정하세요.")
+
+    bottom = 141 + 36 * len(rows)
+    top = max(600, math.ceil(max(float(r["all_p95_max"]) for r in rows) / 100) * 100)
+    parts = graph("4인 객실 수에 따른 단어 제출 지연",
+                  "HTTP 응답과 네 명의 상태 확인까지 걸린 시간입니다. 점은 회차별 P95의 중앙값, 선 끝은 최댓값입니다.",
+                  bottom + 12)
+
+    def x(ms):
+        return round(105 + 495 * ms / top, 1)
+
+    for pos, label in [(52, "객실"), (681, "중앙값"), (766, "최댓값"), (861, "통과"), (945, "CPU")]:
+        parts.append(text(pos, 114, label))
+    for ms in (0, 250, 500, top):
+        color = "#ae481b" if ms == 500 else INK
+        parts.append(text(x(ms), 114, f"{ms}ms", color))
+        parts.append(f'<path d="M{x(ms)} 126V{bottom}" stroke="{color}" opacity="{1 if ms == 500 else .2}" stroke-dasharray="4 4"/>')
+    for i, row in enumerate(sorted(rows, key=lambda r: int(r["rooms"]))):
+        y = 148 + 36 * i
+        mid, peak = float(row["all_p95"]), float(row["all_p95_max"])
+        color = GREEN if row["all_p95_le_500ms"] == row["trials"] else "#ae481b"
+        parts.append(text(52, y+6, row["rooms"]))
+        parts.append(f'<path d="M{x(mid)} {y}H{x(peak)}m0 -6v12" stroke="{color}" stroke-width="3"/>')
+        parts.append(f'<circle cx="{x(mid)}" cy="{y}" r="6" fill="{color}"/>')
+        parts.append(text(681, y+6, f"{mid:.2f}"))
+        parts.append(text(766, y+6, f"{peak:.1f}"))
+        parts.append(text(861, y+6, f'{row["all_p95_le_500ms"]}/{row["trials"]}', color))
+        parts.append(text(945, y+6, f'{float(row["cpu_quota_pct"]):.1f}%'))
+    save(folder, "capacity", parts)
+
+
 def plot(path, folder):
     rows = defaultdict(lambda: defaultdict(list))
     for r in csv.DictReader(path.open()):
@@ -89,4 +126,7 @@ def plot(path, folder):
 
 
 if __name__ == "__main__":
-    plot(Path(sys.argv[1]), Path(sys.argv[2]))
+    if sys.argv[1] == "--capacity":
+        capacity([Path(p) for p in sys.argv[3:]], Path(sys.argv[2]))
+    else:
+        plot(Path(sys.argv[1]), Path(sys.argv[2]))

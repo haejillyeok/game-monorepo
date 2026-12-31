@@ -1,5 +1,7 @@
 # 끝말잇기 부하 테스트 상세 기록
 
+> 이 문서는 [FastAPI와 Go를 함께 실행한 버전](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/apps/api/Dockerfile)의 기록이다. 현재 서버의 측정값과 재현 방법은 [Rust 부하 시험](load-rust.md)에서 확인한다.
+
 [요약 보고서](load-test.md) | [측정 방법](#측정-방법과-읽는-법) | [실행 방법](#실행과-재집계) | [이전 서버와의 비교](#이전-서버와의-비교)
 
 ## 단독 반복 시험
@@ -35,7 +37,7 @@
 
 ### 지연이 생긴 구간
 
-[계측 전용 이미지](../scripts/load/profile_image.py)에서 변경 전 25개 객실을 다섯 번 측정했다. 계측을 켠 회차의 HTTP P95 중앙값은 647ms였다. 용량은 계측을 끈 회차로 판단했다. 아래 수치는 구간이 겹치므로 더할 수 없다.
+[계측 전용 이미지](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/scripts/load/profile_image.py)에서 변경 전 25개 객실을 다섯 번 측정했다. 계측을 켠 회차의 HTTP P95 중앙값은 647ms였다. 용량은 계측을 끈 회차로 판단했다. 아래 수치는 구간이 겹치므로 더할 수 없다.
 
 | 구간 | 관측값 |
 | --- | --- |
@@ -51,7 +53,7 @@ Go CPU 표본에서 시스템 호출은 21.7%, JSON 직렬화는 19.5%, 스케�
 
 ### 변경을 하나씩 분리한 시험
 
-[저장 준비](load/repeat/prepare.csv)는 24번의 입력 이력이 있는 판으로 11회씩 측정했다. [이력 직렬화](../apps/api/game/internal/games/wordchain/history.go)에서 임시 배열과 형 변환을 줄여 중앙값이 10.24μs에서 6.79μs로 줄었다. 할당은 7,508바이트에서 5,455바이트, 104회에서 27회로 줄었다. 저장 전 검증과 Python이 읽는 JSON 형식은 유지했다.
+[저장 준비](load/repeat/prepare.csv)는 24번의 입력 이력이 있는 판으로 11회씩 측정했다. [이력 직렬화](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/apps/api/game/internal/games/wordchain/history.go)에서 임시 배열과 형 변환을 줄여 중앙값이 10.24μs에서 6.79μs로 줄었다. 할당은 7,508바이트에서 5,455바이트, 104회에서 27회로 줄었다. 저장 전 검증과 Python이 읽는 JSON 형식은 유지했다.
 
 [HTTP 단독 시험](load/repeat/http-cost.csv)은 5,000건씩 20회 측정했다. [실제 게임](load/repeat/diagnostics.csv)은 25개 객실에서 조건별 12회씩 측정했다. 여섯 컨테이너가 각자 다른 CPU와 D1을 쓰고 매번 CPU를 바꿨다. 첫 두 회차는 다른 부하 시험과 겹쳤고 집계에 포함했다. 단독 실행과 직접 비교할 수 없다.
 
@@ -113,7 +115,7 @@ $P scripts/load/run.py --image game-load-local:timing --probe --go-profiles /tmp
 go tool pprof -top -cum /tmp/lite-profile/game-[3-7].pprof
 ```
 
-[HTTP 단독 시험](../scripts/load/http_cost.py)에 `--uncached`, `--parse`, `--date`를 각각 지정하거나 `OTEL_SERVICE_NAME=load`로 실행한다. D1 실험용 `game-load-local:timer-1`은 별도 복사본의 [d1.go](../apps/api/game/internal/storage/d1.go)에서 두 대기 시간만 1ms로 바꿔 빌드했다. `compare.py`에 `--diagnostics --lanes 6 --blocks 6 --repeat 2 --rooms 25`를 지정해 비교했다.
+[HTTP 단독 시험](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/scripts/load/http_cost.py)에 `--uncached`, `--parse`, `--date`를 각각 지정하거나 `OTEL_SERVICE_NAME=load`로 실행한다. D1 실험용 `game-load-local:timer-1`은 별도 복사본의 [d1.go](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/apps/api/game/internal/storage/d1.go)에서 두 대기 시간만 1ms로 바꿔 빌드했다. `compare.py`에 `--diagnostics --lanes 6 --blocks 6 --repeat 2 --rooms 25`를 지정해 비교했다.
 
 
 병렬 재시험은 위 명령이 모두 끝난 뒤 실행한다.
@@ -142,7 +144,7 @@ $P scripts/load/compare.py /tmp/lite-parallel --lanes 6 --blocks 3 --repeat 1 \
 
 ### FastAPI 처리 비용
 
-[HTTP 반복 시험](../scripts/load/http_cost.py)은 호스트 Python 3.15에서 같은 객실로 요청을 보낸다. Uvicorn의 요청 객체 생성부터 FastAPI의 내부 요청 작성, 204 응답 처리와 외부 응답 생성까지 실행한다. 네트워크와 Go는 메모리에서 즉시 응답하는 코드로 대체했다. 변경 전은 기존 이미지의 accounts.py와 bootstrap을 먼저 불러와 내부 Date가 있는 응답을 사용했다. 조건마다 5,000건씩 10회 실행하고 첫 회를 뺀 9회의 중앙값을 사용했다.
+[HTTP 반복 시험](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/scripts/load/http_cost.py)은 호스트 Python 3.15에서 같은 객실로 요청을 보낸다. Uvicorn의 요청 객체 생성부터 FastAPI의 내부 요청 작성, 204 응답 처리와 외부 응답 생성까지 실행한다. 네트워크와 Go는 메모리에서 즉시 응답하는 코드로 대체했다. 변경 전은 기존 이미지의 accounts.py와 bootstrap을 먼저 불러와 내부 Date가 있는 응답을 사용했다. 조건마다 5,000건씩 10회 실행하고 첫 회를 뺀 9회의 중앙값을 사용했다.
 
 | 조건 | 요청당 CPU 시간 |
 | --- | ---: |
@@ -429,7 +431,7 @@ mise exec -- env -u GOROOT go -C apps/api/game test -run '^$' -bench PrepareSubm
 
 [저장과 전송 최적화](../apps/api/docs/adr/0056-go-submission-cost.md)에서는 판을 저장하기 직전에 같은 JSON을 다시 읽는 과정을 없앴다. 저장과 복원은 공통 검사 함수를 사용한다. 검증된 쿠키와 사전 조회 결과, 잔여 시간이 같은 공개 화면을 재사용한다. 전송 중인 D1 묶음이 있으면 다음 묶음을 모으는 시간을 3ms에서 8ms로 조정한다.
 
-Apple M2에서 24번의 입력 이력이 있는 판에 다음 단어를 저장할 준비를 하는 [Go 벤치마크](../apps/api/game/internal/rooms/repository_test.go)를 실행했다. 한 번에 42.6µs에서 9.7µs로, 메모리 할당은 381회에서 104회로 줄었다. DB 응답과 웹소켓 전송은 이 측정에 포함되지 않는다.
+Apple M2에서 24번의 입력 이력이 있는 판에 다음 단어를 저장할 준비를 하는 [Go 벤치마크](https://github.com/haejillyeok/game-monorepo/blob/22ae2df7072056171112f9558ba7b870485bbffd/apps/api/game/internal/rooms/repository_test.go)를 실행했다. 한 번에 42.6µs에서 9.7µs로, 메모리 할당은 381회에서 104회로 줄었다. DB 응답과 웹소켓 전송은 이 측정에 포함되지 않는다.
 
 ### 부하 조건과 해석
 
