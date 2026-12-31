@@ -1,4 +1,4 @@
-import { Worker, WorkerVersion } from "@pulumi/cloudflare/index.js";
+import { Worker, WorkersCustomDomain, WorkerVersion } from "@pulumi/cloudflare/index.js";
 
 export function registerWorker(accountId, name, config) {
   const worker = new Worker("web", {
@@ -21,6 +21,13 @@ export function registerWorker(accountId, name, config) {
     migrations: { newTag: "v1", newSqliteClasses: ["GameApi"] },
     deploy: true,
   }, { protect: true });
+
+  const apexDomain = config.require("apexDomain");
+  new WorkersCustomDomain("web-domain", {
+    accountId, service: worker.name,
+    hostname: apexDomain, zoneName: apexDomain,
+    enabled: true, previewsEnabled: false,
+  }, { protect: true, dependsOn: bootstrap });
 
   return existingNamespace || bootstrap.bindings.apply(bindings => {
     const id = bindings.find(binding => binding.name === "API")?.namespaceId;
