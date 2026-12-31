@@ -4,12 +4,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+/// 중간에 누가 빠져도 남은 사람의 상대적인 순서는 같아야 한다.
 fn preserves_order(ids: &[i64], all: &[i64]) -> bool {
     let mut iter = all.iter();
     ids.iter().all(|id| iter.any(|i| i == id))
 }
 
 impl Game {
+    /// 이전 형식으로 저장한 판도 현재 구조로 읽는다. 복원한 값은 `validate`에서 검사한다.
     pub fn restore(raw: &str, ids: &[i64], started: f64) -> Result<Self> {
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -25,6 +27,7 @@ impl Game {
                 state,
                 processed: vec![],
             }),
+            // 종료 여부만 남은 옛 기록은 객실 명단으로 자리를 복원한다.
             Saved::Legacy(v) if v == json!({"finished":ids.len()==1}) && ids.len() <= CAPACITY => {
                 let mut game = Self::start(ids.to_vec(), started);
                 game.state.roles = ROLES[..ids.len()].iter().map(|r| r.to_string()).collect();
@@ -37,6 +40,7 @@ impl Game {
         }
     }
 
+    /// 객실 명단, 판 상태, 요청 이력과 인정 단어가 게임 규칙에 맞는지 검사한다.
     pub fn validate(&self, ids: &[i64], dict: &Lexicon) -> Result<()> {
         if self.session_version != 1 {
             return Err(CORRUPT);
@@ -47,6 +51,7 @@ impl Game {
         dict.verify(&self.state.words)
     }
 
+    /// 중복된 처리 기록과 아직 객실에 있는 사람의 이탈 기록을 걸러 낸다.
     fn validate_history(&self, ids: &[i64]) -> Result<()> {
         let mut seen = HashSet::new();
         for key @ (source, id, request) in &self.processed {
@@ -69,6 +74,7 @@ impl Game {
 }
 
 impl Chain {
+    /// 처음 배정한 자리마다 캐릭터와 점수가 하나씩 있고 참가 순서가 유지되는지 확인한다.
     fn validate_players(&self, ids: &[i64]) -> Result<()> {
         let count = self.players.len();
         if !(1..=CAPACITY).contains(&count)
@@ -94,6 +100,7 @@ impl Chain {
         Ok(())
     }
 
+    /// 차례와 시도 횟수의 범위, 판 종료 여부와 마감 시각이 맞는지 확인한다.
     fn validate_turn(&self, ids: &[i64]) -> Result<()> {
         let total_turns = self.players.len() * ROUNDS;
         if self.turn > total_turns
@@ -104,7 +111,7 @@ impl Chain {
             return Err(CORRUPT);
         }
 
-        // 종료 후 객실을 나가도 판이 끝날 때 확정한 순위는 유지한다.
+        // 종료 후에는 퇴장해도 순위가 남으므로 진행 중에만 두 명단이 같아야 한다.
         let finished = self.turn == total_turns || self.active.len() == 1;
         match (finished, self.next_deadline) {
             (true, None) => Ok(()),

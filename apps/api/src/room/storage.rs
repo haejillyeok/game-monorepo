@@ -9,12 +9,14 @@ use crate::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+/// 참가자 명단과 준비 상태를 함께 저장할지 구분한다.
 pub enum SaveScope {
     RoomAndMembers,
     GameOnly,
 }
 
 impl Room {
+    /// 객실과 판을 복원해 검증한다. 활성 객실이 없으면 `Ok(None)`을 반환한다.
     pub async fn load(db: &Db, dict: &Lexicon, id: &str, started: f64) -> Result<Option<Self>> {
         let rows = db.query(READ_ROOM, json!([id])).await?;
         let Some(row) = rows.first() else {
@@ -33,6 +35,7 @@ impl Room {
         Ok(Some(room))
     }
 
+    /// 한 번에 실행할 SQL을 구성한다. 같은 변경에 속한 문장은 쓰기 ID를 공유한다.
     pub fn prepare(
         &mut self,
         old: Option<&Self>,
@@ -43,6 +46,7 @@ impl Room {
             self.validate(dict)?;
         }
 
+        // 버전은 앞선 변경과의 충돌을 검사하고, 쓰기 ID는 실제로 반영된 요청을 구별한다.
         self.version += 1;
         self.write = Uuid::new_v4().to_string();
         self.raw = self
@@ -69,6 +73,7 @@ impl Room {
         Ok(batch)
     }
 
+    /// 이전 판 상태와 참가 순서가 DB에 그대로 남아 있을 때만 판을 갱신한다.
     fn update_game(&self, old: &Self, ids: &str) -> Result<Statement> {
         let previous = old.raw.as_deref().ok_or(CORRUPT)?;
         let current = self.raw.as_deref().ok_or(CORRUPT)?;
@@ -91,6 +96,7 @@ impl Room {
         ))
     }
 
+    /// 객실을 먼저 저장한다. 쓰기 ID가 일치할 때만 퇴장자를 지우고 참가자 정보를 갱신한다.
     fn room_statements(&self, old: Option<&Self>, ids: &str) -> Vec<Statement> {
         let (id, write, match_id) = (&self.id, &self.write, &self.match_id);
         let room = match old {
@@ -143,8 +149,9 @@ impl Room {
     }
 }
 
-// SQLite substr는 문자 수를 받는다. 바뀐 부분은 새 문자열에서 그대로 빌린다.
+/// 앞에서부터 같은 문자 수와 새 문자열에서 그 뒤에 남은 부분을 반환한다.
 fn game_delta<'a>(previous: &str, current: &'a str) -> (usize, &'a str) {
+    // SQLite의 substr는 문자를 센다. 한글 ‘사’는 UTF-8로 3바이트지만 여기서는 1이다.
     let mut prefix = 0;
     let mut suffix = current;
     for letter in previous.chars() {
@@ -189,6 +196,7 @@ mod tests {
         room.prepare(None, &dict, SaveScope::RoomAndMembers)
             .unwrap();
 
+        // 두 사람이 8라운드를 모두 시간 초과로 마치면 16번째 갱신에만 결과가 붙는다.
         for turn in 1..=16 {
             let previous = room.clone();
             room.timeout().unwrap();

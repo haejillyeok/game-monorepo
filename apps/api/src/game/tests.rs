@@ -15,6 +15,7 @@ fn wrong_start_keeps_the_turn_for_a_second_try() {
     game.submit(&dict, 1, "first", 0, "사과", 102.0).unwrap();
     show("사과", &game.state);
 
+    // ‘역사’는 사전에 있지만 ‘과’로 시작하지 않는다. 남은 시간 안에 ‘과자’로 다시 시도한다.
     let deadline = game.deadline().unwrap();
     game.submit(&dict, 2, "miss", 1, "역사", deadline - 7.0)
         .unwrap();
@@ -101,6 +102,7 @@ fn restore_checks_the_suffix_after_a_cached_word() {
 
     let mut saved = json!(game);
     assert_eq!(saved["processed"], json!([["action", 1, "first"]]));
+    // 이미 검증한 ‘사과’ 뒤에 잘못된 단어를 붙여 캐시가 오류를 가리지 않는지 확인한다.
     saved["state"]["turn"] = json!(2);
     saved["state"]["words"] = json!(["사과", "역사"]);
     let restored = Game::restore(&saved.to_string(), &ids, 110.0).unwrap();
@@ -144,6 +146,7 @@ fn restored_history_and_deadline_are_checked() {
     record["processed"] = json!([["departure", 1, "leave"]]);
     assert_eq!(read(&record), Err(CORRUPT));
     record["processed"] = json!([]);
+    // 종료된 판의 null과 달리 필드 자체가 없으면 손상된 기록이다.
     record["state"]
         .as_object_mut()
         .unwrap()
@@ -156,6 +159,7 @@ fn departure_preserves_seats_and_finished_ranks() {
     let mut g = Game::start(vec![1, 2, 3, 4], now());
     g.state.scores = vec![5, 10, 5, 0];
     g.leave(2, vec![1, 3, 4]);
+    // 두 번째 자리를 건너뛰면 남은 세 명이 8라운드 동안 총 24번 차례를 받는다.
     for _ in 0..24 {
         g.timeout().unwrap()
     }
