@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 654" role="img" aria-labelledby="title">
+<title id="title">객실 수별 FastAPI와 Go의 CPU 사용률 및 제출 한 건당 CPU 시간</title>
+<style>text{font:16px system-ui,sans-serif;fill:#21364c;font-variant-numeric:tabular-nums}.bold{font-weight:700}</style>
+<rect width="1080" height="654" fill="#f5f8fc" rx="18"/>
+<text x="26" y="40" style="font-size:23px;font-weight:750">게임 진행 중 FastAPI와 Go의 CPU 사용량</text>
+<text x="1050" y="40" text-anchor="end">4인 객실 / 8라운드</text>
+<text x="30" y="91" class="bold">객실</text>
+<text x="177" y="91" class="bold">제출 한 건당 CPU 시간</text>
+<text x="630" y="91" text-anchor="end" class="bold" style="fill:#087b64">FastAPI</text>
+<text x="735" y="91" text-anchor="end" class="bold" style="fill:#1762b6">Go</text>
+<text x="886" y="91" text-anchor="end" class="bold">초당 제출</text>
+<text x="1050" y="91" text-anchor="end" class="bold">전원 수신 P95</text>
+<rect x="16" y="108" width="1048" height="88" rx="8" fill="white"/>
+<text x="32" y="158" class="bold">10개</text>
+<text x="95" y="138">변경 전</text>
+<rect x="177.0" y="125" width="150.5" height="14" fill="#087b64"/>
+<rect x="327.5" y="125" width="114.5" height="14" fill="#1762b6"/>
+<text x="452.0" y="138">1.88ms</text>
+<text x="630" y="138" text-anchor="end" style="fill:#087b64" class="bold">52.0%</text>
+<text x="735" y="138" text-anchor="end" style="fill:#1762b6" class="bold">39.5%</text>
+<text x="886" y="138" text-anchor="end">30.4건</text>
+<text x="1050" y="138" text-anchor="end">137.5ms</text>
+<text x="95" y="177">변경 후</text>
+<rect x="177.0" y="164" width="114.2" height="14" fill="#087b64"/>
+<rect x="291.2" y="164" width="88.1" height="14" fill="#1762b6"/>
+<text x="389.2" y="177">1.44ms</text>
+<text x="630" y="177" text-anchor="end" style="fill:#087b64" class="bold">44.1%</text>
+<text x="735" y="177" text-anchor="end" style="fill:#1762b6" class="bold">34.0%</text>
+<text x="886" y="177" text-anchor="end">34.0건</text>
+<text x="1050" y="177" text-anchor="end">51.7ms</text>
+<rect x="16" y="204" width="1048" height="88" rx="8" fill="white"/>
+<text x="32" y="254" class="bold">15개</text>
+<text x="95" y="234">변경 전</text>
+<rect x="177.0" y="221" width="128.8" height="14" fill="#087b64"/>
+<rect x="305.8" y="221" width="88.1" height="14" fill="#1762b6"/>
+<text x="403.9" y="234">1.54ms</text>
+<text x="630" y="234" text-anchor="end" style="fill:#087b64" class="bold">58.4%</text>
+<text x="735" y="234" text-anchor="end" style="fill:#1762b6" class="bold">39.9%</text>
+<text x="886" y="234" text-anchor="end">39.9건</text>
+<text x="1050" y="234" text-anchor="end">214.3ms</text>
+<text x="95" y="273">변경 후</text>
+<rect x="177.0" y="260" width="123.7" height="14" fill="#087b64"/>
+<rect x="300.7" y="260" width="93.9" height="14" fill="#1762b6"/>
+<text x="404.6" y="273">1.54ms</text>
+<text x="630" y="273" text-anchor="end" style="fill:#087b64" class="bold">56.6%</text>
+<text x="735" y="273" text-anchor="end" style="fill:#1762b6" class="bold">43.0%</text>
+<text x="886" y="273" text-anchor="end">40.3건</text>
+<text x="1050" y="273" text-anchor="end">239.9ms</text>
+<rect x="16" y="300" width="1048" height="88" rx="8" fill="white"/>
+<text x="32" y="350" class="bold">20개</text>
+<text x="95" y="330">변경 전</text>
+<rect x="177.0" y="317" width="109.8" height="14" fill="#087b64"/>
+<rect x="286.8" y="317" width="73.1" height="14" fill="#1762b6"/>
+<text x="369.9" y="330">1.30ms</text>
+<text x="630" y="330" text-anchor="end" style="fill:#087b64" class="bold">56.2%</text>
+<text x="735" y="330" text-anchor="end" style="fill:#1762b6" class="bold">37.4%</text>
+<text x="886" y="330" text-anchor="end">45.1건</text>
+<text x="1050" y="330" text-anchor="end">447.7ms</text>
+<text x="95" y="369">변경 후</text>
+<rect x="177.0" y="356" width="113.1" height="14" fill="#087b64"/>
+<rect x="290.1" y="356" width="81.4" height="14" fill="#1762b6"/>
+<text x="381.5" y="369">1.38ms</text>
+<text x="630" y="369" text-anchor="end" style="fill:#087b64" class="bold">57.1%</text>
+<text x="735" y="369" text-anchor="end" style="fill:#1762b6" class="bold">41.1%</text>
+<text x="886" y="369" text-anchor="end">44.4건</text>
+<text x="1050" y="369" text-anchor="end">346.9ms</text>
+<rect x="16" y="396" width="1048" height="88" rx="8" fill="white"/>
+<text x="32" y="446" class="bold">22개</text>
+<text x="95" y="426">변경 전</text>
+<rect x="177.0" y="413" width="103.1" height="14" fill="#087b64"/>
+<rect x="280.1" y="413" width="70.0" height="14" fill="#1762b6"/>
+<text x="360.2" y="426">1.23ms</text>
+<text x="630" y="426" text-anchor="end" style="fill:#087b64" class="bold">53.6%</text>
+<text x="735" y="426" text-anchor="end" style="fill:#1762b6" class="bold">36.4%</text>
+<text x="886" y="426" text-anchor="end">45.7건</text>
+<text x="1050" y="426" text-anchor="end">445.8ms</text>
+<text x="95" y="465">변경 후</text>
+<rect x="177.0" y="452" width="107.8" height="14" fill="#087b64"/>
+<rect x="284.8" y="452" width="78.7" height="14" fill="#1762b6"/>
+<text x="373.5" y="465">1.32ms</text>
+<text x="630" y="465" text-anchor="end" style="fill:#087b64" class="bold">56.8%</text>
+<text x="735" y="465" text-anchor="end" style="fill:#1762b6" class="bold">41.5%</text>
+<text x="886" y="465" text-anchor="end">46.4건</text>
+<text x="1050" y="465" text-anchor="end">350.8ms</text>
+<rect x="16" y="492" width="1048" height="88" rx="8" fill="white"/>
+<text x="32" y="542" class="bold">25개</text>
+<text x="95" y="522">변경 전</text>
+<rect x="177.0" y="509" width="123.1" height="14" fill="#087b64"/>
+<rect x="300.1" y="509" width="81.0" height="14" fill="#1762b6"/>
+<text x="391.1" y="522">1.45ms</text>
+<text x="630" y="522" text-anchor="end" style="fill:#087b64" class="bold">59.8%</text>
+<text x="735" y="522" text-anchor="end" style="fill:#1762b6" class="bold">39.4%</text>
+<text x="886" y="522" text-anchor="end">42.8건</text>
+<text x="1050" y="522" text-anchor="end">563.4ms</text>
+<text x="95" y="561">변경 후</text>
+<rect x="177.0" y="548" width="106.7" height="14" fill="#087b64"/>
+<rect x="283.7" y="548" width="78.1" height="14" fill="#1762b6"/>
+<text x="371.8" y="561">1.31ms</text>
+<text x="630" y="561" text-anchor="end" style="fill:#087b64" class="bold">57.6%</text>
+<text x="735" y="561" text-anchor="end" style="fill:#1762b6" class="bold">42.1%</text>
+<text x="886" y="561" text-anchor="end">47.5건</text>
+<text x="1050" y="561" text-anchor="end">449.1ms</text>
+<text x="28" y="631" style="font-size:15px">사용률은 컨테이너 CPU 할당량 기준입니다. 막대는 진행 중 각 프로세스가 쓴 CPU 시간을 제출 건수로 나눈 값입니다.</text>
+</svg>

@@ -31,7 +31,7 @@ if (!account || !token || !id || !/^[a-f0-9]{40}$/.test(sha ?? "")) {
 }
 
 if (!DATABASE_ID || !D1_API_TOKEN) {
-  throw new Error("FastAPI에 전달할 DATABASE_ID와 D1_API_TOKEN이 필요합니다.");
+  throw new Error("Rust API에 전달할 DATABASE_ID와 D1_API_TOKEN이 필요합니다.");
 }
 
 if (!JWT_SECRET || JWT_SECRET.length < 32) {

@@ -21,18 +21,25 @@ for (const name of readdirSync(migrations).filter(n => n.endsWith(".sql")).sort(
 }
 
 const delay = Number(process.argv[2]);
+const durations = [];
 const server = createServer(async (req, res) => {
   try {
     if (req.method !== "POST" || req.headers["x-load-key"] !== process.env.LOAD_KEY) {
       return res.writeHead(403).end();
     }
+    if (req.url === "/timings") {
+      return res.end(JSON.stringify(durations.splice(0)));
+    }
+    const start = performance.now();
     let body = "";
     for await (const chunk of req.setEncoding("utf8")) body += chunk;
     if (delay) await wait(delay);
     res.setHeader("content-type", "application/json");
     if (req.url === "/batch") {
       const response = await executeBatch(new Request("http://d1.internal/batch", {method: "POST", body}), env);
-      return res.writeHead(response.status).end(await response.text());
+      const data = await response.text();
+      if (process.env.LOAD_TIMING && JSON.parse(body).individual) durations.push(performance.now() - start);
+      return res.writeHead(response.status).end(data);
     }
     if (req.url !== "/raw") return res.writeHead(404).end();
     const { sql, params = [] } = JSON.parse(body);

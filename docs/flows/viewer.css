@@ -227,3 +227,21 @@ article[data-terminal="link"] {
   pointer-events: none;
   user-select: none;
 }
+
+.legend span {
+  display: inline-block;
+  padding: 5px 8px;
+  margin-left: 4px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+span[data-runtime="BE"][data-status="구현"],
+span[data-runtime="Rust"] {
+  color: #075985;
+  background: #d9f2ff;
+}
+span[data-runtime="FE"][data-status="구현"],
+.legend span[data-runtime="FE"] {
+  color: #5140a2;
+  background: #eeeaff;
+}

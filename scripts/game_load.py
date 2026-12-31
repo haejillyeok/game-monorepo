@@ -70,16 +70,17 @@ async def listen(ws, queue):
             if raw == "ping":
                 await ws.send("pong")
             else:
-                queue.put_nowait(json.loads(raw)["data"])
+                queue.put_nowait((time.monotonic(), json.loads(raw)["data"]))
     finally:
         queue.put_nowait(None)
 
 
 async def snapshot(queue, count):
     while True:
-        room = await queue.get()
-        if room is None:
+        item = await queue.get()
+        if item is None:
             raise ConnectionError("연결 종료")
+        arrived, room = item
         game = room["game"]
         if game and len(game["state"]["words"]) >= count:
             state = game["state"]
@@ -89,20 +90,20 @@ async def snapshot(queue, count):
                 raise ValueError("턴 또는 참가자 수")
             if count == len(WORDS) and (room["status"] != "finished" or state["round"] != 8):
                 raise ValueError("최종 결과")
-            return game["match_id"], state["players"]
+            return game["match_id"], state["players"], arrived
 
 
 async def receive_all(queues, count):
     async with asyncio.timeout(15):
         views = await asyncio.gather(*(snapshot(queue, count) for queue in queues))
-    if any(view != views[0] for view in views):
+    if any(view[:2] != views[0][:2] for view in views):
         raise ValueError("참가자별 결과 불일치")
-    match, players = views[0]
+    match, players, _ = views[0]
     scores = [p["score"] for p in players]
     for player in players:
         if player["rank"] != 1 + sum(score > player["score"] for score in scores):
             raise ValueError("순위")
-    return match, scores
+    return match, scores, max(view[2] for view in views)
 
 
 async def prepare(stack, base):
@@ -134,7 +135,7 @@ async def prepare(stack, base):
 async def play(group, args, samples, started):
     users, queues, url = group
     (await users[0].post(url + "/start")).raise_for_status()
-    match, scores = await receive_all(queues, 0)
+    match, scores, _ = await receive_all(queues, 0)
     started.append(time.monotonic())
 
     for turn, word in enumerate(WORDS):
@@ -145,7 +146,7 @@ async def play(group, args, samples, started):
         result.raise_for_status()
         http_ms = (time.monotonic() - begin) * 1000
         samples["http"].append(http_ms)
-        current, updated = await receive_all(queues, turn + 1)
+        current, updated, arrived = await receive_all(queues, turn + 1)
         # 제출까지 걸린 시간에 따라 유효 단어도 1점에서 10점까지 달라진다.
         delta = [new - old for new, old in zip(updated, scores)]
         points = delta.pop(turn % 4)
@@ -154,16 +155,61 @@ async def play(group, args, samples, started):
         scores = updated
         all_ms = (time.monotonic() - begin) * 1000
         samples["all"].append(all_ms)
+        samples["ws"].append((arrived - begin) * 1000)
         if turn == len(WORDS) - 1:
             samples["last_http"].append(http_ms)
             samples["last_all"].append(all_ms)
-    return time.monotonic()
+    return time.monotonic(), match
+
+
+async def rematch(group, match):
+    users, _, url = group
+    (await users[0].post(url + "/rematch", json={"match_id": match})).raise_for_status()
+    for client in users[1:]:
+        (await client.put(url + "/ready", json={"ready": True})).raise_for_status()
 
 
 async def trial(base, n, args):
-    samples = {"http": [], "all": [], "last_http": [], "last_all": []}
-    started = []
+    await series(base, [n], args)
 
+
+async def read_metrics(client, args, phase):
+    params = {}
+    if getattr(args, "resources", False):
+        params["resources"] = "true"
+        if phase == "stop" and not args.probe:
+            params["calibrate"] = "true"
+    if getattr(args, "probe", False) and phase in ("start", "stop"):
+        params["probe"] = phase
+    result = (await client.get("/metrics", params=params)).raise_for_status()
+    return result.json()
+
+
+def usage(before, after, args):
+    start, end = before[2], after[2]
+    elapsed = end["time"] - start["time"]
+    quota = elapsed * args.vcpu
+    periods = end["periods"] - start["periods"]
+    throttled = end["throttled"] - start["throttled"]
+    processes = {}
+    for name, values in end["processes"].items():
+        seconds = values["cpu_s"] - start["processes"][name]["cpu_s"]
+        processes[name] = dict(
+            cpu_ms=round(seconds * 1000, 2),
+            cpu_quota_pct=round(100 * seconds / quota, 2),
+            rss_mib=round(values["rss_mib"], 2),
+        )
+
+    return dict(cpu_max=end.get("cpu_max"), cpus=end.get("cpus"), seconds=round(elapsed, 3),
+                cpu_quota_pct=round(100 * (after[0] - before[0]) / quota, 2),
+                periods=periods, throttled=throttled,
+                throttled_period_pct=round(100 * throttled / periods, 1) if periods else None,
+                throttled_ms=round((end["throttled_usec"] - start["throttled_usec"]) / 1000, 2),
+                current_mib=round(end["memory_mib"], 2),
+                memory_pct=round(100 * end["memory_mib"] / args.memory_mib, 2), processes=processes)
+
+
+async def series(base, stages, args):
     async with AsyncExitStack() as stack:
         control = await stack.enter_async_context(httpx.AsyncClient(base_url=base, trust_env=False))
         async with asyncio.timeout(300):
@@ -175,35 +221,83 @@ async def trial(base, n, args):
                 except httpx.TransportError:
                     await asyncio.sleep(0.5)
 
-        # 모든 객실의 준비가 끝난 뒤 게임 진행 시간을 잰다.
         groups = []
+        results = []
         batch = getattr(args, "prepare_batch", 5)
-        for offset in range(0, n, batch):
-            groups.extend(await asyncio.gather(*(prepare(stack, base) for _ in range(min(batch, n - offset)))))
+        for game, n in enumerate(stages, 1):
+            setup = await read_metrics(control, args, "prepare") if getattr(args, "resources", False) else None
+            # 기존 참가자는 같은 소켓으로 재대결하고 늘어난 객실만 새로 만든다.
+            for offset in range(0, len(groups), batch):
+                indices = range(offset, min(len(groups), offset + batch))
+                await asyncio.gather(*(rematch(groups[i], results[i][1]) for i in indices))
+            for offset in range(len(groups), n, batch):
+                count = min(batch, n - offset)
+                groups.extend(await asyncio.gather(*(prepare(stack, base) for _ in range(count))))
 
-        probe = getattr(args, "probe", False)
-        cpu, _ = (await control.get("/metrics?probe=start" if probe else "/metrics")).raise_for_status().json()
-        begin = time.monotonic()
-        results = await asyncio.gather(*(play(g, args, samples, started) for g in groups), return_exceptions=True)
-        elapsed = time.monotonic() - begin
-        metrics = await control.get("/metrics?probe=stop" if probe else "/metrics")
-        end_cpu, rss, *details = metrics.raise_for_status().json()
+            results = await measure(groups, control, args, game, setup)
+            if any(isinstance(result, Exception) for result in results):
+                break
 
-        errors = Counter(str(r) or type(r).__name__ for r in results if isinstance(r, Exception))
-        finished = [r for r in results if isinstance(r, float)]
-        overlap = min(finished) - max(started) if len(finished) == n else 0
 
-        row = dict(rooms=n, delay_ms=args.delay, pause=args.pause, started=len(started),
-                   finished=len(finished), overlap_s=round(overlap, 2), seconds=round(elapsed, 2),
-                   cpu_pct=round(100 * (end_cpu - cpu) / elapsed, 1), peak_mib=round(rss, 1), errors=errors)
-        if probe:
-            row["probe"] = details[0]
-        if hasattr(args, "prepare_batch"):
-            row.update(prepare_batch=batch, profile=args.profile, vcpu=args.vcpu, memory_mib=args.memory_mib)
-        for key, values in samples.items():
-            row[key + "_count"] = len(values)
-            row[key + "_p95"] = round(sorted(values)[math.ceil(0.95 * len(values)) - 1], 1) if values else None
-        print(json.dumps(row, ensure_ascii=False), flush=True)
+async def batch_times(args):
+    async with httpx.AsyncClient(trust_env=False) as client:
+        response = await client.post(args.timing_url, headers={"x-load-key": args.timing_key})
+        return response.raise_for_status().json()
+
+
+async def measure(groups, control, args, game, setup):
+    samples = {"ws": [], "http": [], "all": [], "last_http": [], "last_all": []}
+    started = []
+    n = len(groups)
+    probe = getattr(args, "probe", False)
+    if probe:
+        await batch_times(args)
+    before = await read_metrics(control, args, "start")
+    cpu = before[0]
+    begin = time.monotonic()
+    client_start = time.process_time()
+    lag = samples["client_lag"] = []
+
+    def check_loop(due):
+        nonlocal timer
+        now = time.monotonic()
+        lag.append(max(0, now - due) * 1000)
+        timer = asyncio.get_running_loop().call_later(0.02, check_loop, now + 0.02)
+
+    timer = asyncio.get_running_loop().call_later(0.02, check_loop, begin + 0.02)
+    results = await asyncio.gather(*(play(g, args, samples, started) for g in groups), return_exceptions=True)
+    timer.cancel()
+    elapsed = time.monotonic() - begin
+    client_pct = 100 * (time.process_time() - client_start) / elapsed
+    after = await read_metrics(control, args, "stop")
+    end_cpu, rss = after[:2]
+
+    errors = Counter(str(r) or type(r).__name__ for r in results if isinstance(r, Exception))
+    finished = [r[0] for r in results if isinstance(r, tuple)]
+    overlap = min(finished) - max(started) if len(finished) == n else 0
+
+    row = dict(rooms=n, client_cpu_pct=round(client_pct, 2), host_load=os.getloadavg()[0],
+               delay_ms=args.delay, pause=args.pause, started=len(started),
+               finished=len(finished), overlap_s=round(overlap, 2), seconds=round(elapsed, 2),
+               cpu_pct=round(100 * (end_cpu - cpu) / elapsed, 1), peak_mib=round(rss, 1), errors=errors)
+    if setup is not None:
+        row["prepare_usage"] = usage(setup, before, args)
+        row["play_usage"] = usage(before, after, args)
+        row["calibration_us"] = after[2].get("calibration_us")
+        row["submissions_per_s"] = round(len(samples["http"]) / elapsed, 1)
+    if probe:
+        row["probe"] = after[-1]
+        samples["d1_local"] = await batch_times(args)
+    if hasattr(args, "prepare_batch"):
+        row.update(prepare_batch=args.prepare_batch, profile=args.profile, vcpu=args.vcpu, memory_mib=args.memory_mib)
+    for key, values in samples.items():
+        row[key + "_count"] = len(values)
+        values.sort()
+        for p in (50, 95, 99):
+            row[f"{key}_p{p}"] = round(values[math.ceil(p * len(values) / 100) - 1], 1) if values else None
+    row["game"] = game
+    print(json.dumps(row, ensure_ascii=False), flush=True)
+    return results
 
 
 def run(n, args):

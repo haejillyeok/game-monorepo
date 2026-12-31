@@ -1,0 +1,66 @@
+{
+  "before": {
+    "requests": 5000,
+    "date_header": true,
+    "samples_us": [
+      14.059,
+      14.523,
+      14.344,
+      13.899,
+      14.579,
+      14.558,
+      14.198,
+      14.088,
+      15.041
+    ],
+    "median_us": 14.344
+  },
+  "after_with_providers_and_date": {
+    "requests": 5000,
+    "date_header": true,
+    "samples_us": [
+      11.91,
+      11.967,
+      11.971,
+      11.811,
+      11.966,
+      11.971,
+      12.611,
+      12.084,
+      11.971
+    ],
+    "median_us": 11.971
+  },
+  "after_with_date": {
+    "requests": 5000,
+    "date_header": true,
+    "samples_us": [
+      10.283,
+      10.579,
+      10.116,
+      10.464,
+      10.075,
+      9.791,
+      9.827,
+      9.773,
+      9.899
+    ],
+    "median_us": 10.075
+  },
+  "after": {
+    "requests": 5000,
+    "date_header": false,
+    "samples_us": [
+      9.438,
+      9.26,
+      9.186,
+      9.452,
+      9.006,
+      9.182,
+      8.907,
+      9.346,
+      8.941
+    ],
+    "median_us": 9.186
+  }
+}

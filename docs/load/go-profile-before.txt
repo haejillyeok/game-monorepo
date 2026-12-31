@@ -1,0 +1,53 @@
+File: game
+Build ID: 954be544c0686627ac9f2e765b4ee271cefe5da1
+Type: cpu
+Time: 2026-12-22 20:22:22 KST
+Duration: 72.17s, Total samples = 1.26s ( 1.75%)
+Showing nodes accounting for 0.37s, 29.37% of 1.26s total
+Showing top 45 nodes out of 351
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      0.43s 34.13%  net/http.(*conn).serve
+         0     0%     0%      0.36s 28.57%  net/http.(*ServeMux).ServeHTTP
+         0     0%     0%      0.36s 28.57%  net/http.serverHandler.ServeHTTP
+         0     0%     0%      0.34s 26.98%  haejillyeok/game/internal/transport.(*api).handle
+         0     0%     0%      0.34s 26.98%  net/http.HandlerFunc.ServeHTTP
+     0.29s 23.02% 23.02%      0.29s 23.02%  internal/runtime/syscall/linux.Syscall6
+         0     0% 23.02%      0.28s 22.22%  haejillyeok/game/internal/rooms.(*actor).run
+         0     0% 23.02%      0.28s 22.22%  haejillyeok/game/internal/transport.(*api).exchange
+         0     0% 23.02%      0.28s 22.22%  haejillyeok/game/internal/transport.(*api).routes.(*api).routes.func1.func9
+         0     0% 23.02%      0.28s 22.22%  haejillyeok/game/internal/transport.(*api).socket
+         0     0% 23.02%      0.28s 22.22%  sync.(*WaitGroup).Go.func1
+         0     0% 23.02%      0.27s 21.43%  haejillyeok/game/internal/rooms.(*Manager).Execute.func1
+         0     0% 23.02%      0.27s 21.43%  haejillyeok/game/internal/rooms.(*actor).applyChange
+         0     0% 23.02%      0.27s 21.43%  haejillyeok/game/internal/rooms.(*actor).change (inline)
+         0     0% 23.02%      0.26s 20.63%  syscall.RawSyscall6
+         0     0% 23.02%      0.25s 19.84%  internal/poll.ignoringEINTRIO (inline)
+         0     0% 23.02%      0.25s 19.84%  syscall.Syscall
+         0     0% 23.02%      0.22s 17.46%  bufio.(*Writer).Flush
+         0     0% 23.02%      0.22s 17.46%  internal/poll.(*FD).Write
+         0     0% 23.02%      0.22s 17.46%  net.(*conn).Write
+         0     0% 23.02%      0.22s 17.46%  net.(*netFD).Write
+         0     0% 23.02%      0.22s 17.46%  syscall.Write (inline)
+         0     0% 23.02%      0.22s 17.46%  syscall.write
+         0     0% 23.02%      0.21s 16.67%  haejillyeok/game/internal/storage.(*d1).Write.func1
+         0     0% 23.02%      0.21s 16.67%  haejillyeok/game/internal/storage.(*d1).flush
+         0     0% 23.02%      0.20s 15.87%  haejillyeok/game/internal/storage.(*d1).post
+         0     0% 23.02%      0.17s 13.49%  haejillyeok/game/internal/rooms.(*actor).save
+         0     0% 23.02%      0.15s 11.90%  encoding/json.(*encodeState).marshal
+     0.01s  0.79% 23.81%      0.15s 11.90%  encoding/json.(*encodeState).reflectValue
+         0     0% 23.81%      0.15s 11.90%  encoding/json.Marshal
+         0     0% 23.81%      0.15s 11.90%  haejillyeok/game/internal/transport.(*api).exchange.func2 (inline)
+         0     0% 23.81%      0.15s 11.90%  haejillyeok/game/internal/transport.(*roomStream).write
+         0     0% 23.81%      0.15s 11.90%  net/http.(*persistConn).writeLoop
+         0     0% 23.81%      0.13s 10.32%  net/http.(*Request).write
+         0     0% 23.81%      0.11s  8.73%  haejillyeok/game/internal/rooms.(*repository).prepare
+     0.02s  1.59% 25.40%      0.10s  7.94%  encoding/json.structEncoder.encode
+     0.02s  1.59% 26.98%      0.10s  7.94%  runtime.mallocgc
+         0     0% 26.98%      0.09s  7.14%  encoding/json.arrayEncoder.encode
+         0     0% 26.98%      0.09s  7.14%  encoding/json.sliceEncoder.encode
+     0.01s  0.79% 27.78%      0.09s  7.14%  haejillyeok/game/internal/rooms.(*Snapshot).Render
+         0     0% 27.78%      0.09s  7.14%  net/http.persistConnWriter.Write
+     0.01s  0.79% 28.57%      0.08s  6.35%  encoding/json.interfaceEncoder
+         0     0% 28.57%      0.08s  6.35%  encoding/json.ptrEncoder.encode
+     0.01s  0.79% 29.37%      0.08s  6.35%  io.copyBuffer
+         0     0% 29.37%      0.08s  6.35%  net/http.(*Client).Do (inline)
