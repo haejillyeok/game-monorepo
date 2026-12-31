@@ -1,16 +1,17 @@
 use crate::{
-    db::{Db, Statement},
     error::*,
     game::{CAPACITY, Game, KIND},
     lexicon::Lexicon,
     now,
-    sql::*,
 };
 use ring::pbkdf2::{self, PBKDF2_HMAC_SHA256};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::num::NonZeroU32;
 use uuid::Uuid;
+
+mod storage;
+pub use storage::SaveScope;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct User {
@@ -21,12 +22,17 @@ pub struct User {
 }
 
 impl User {
+    /// 같은 닉네임을 쓰는 사람도 구분할 수 있도록 태그를 붙인다.
     pub fn public_id(&self) -> String {
         format!("{}#{}", self.name, self.tag)
     }
+
+    /// 내부 사용자 ID를 제외한 공개 프로필을 만든다.
     pub fn profile(&self) -> Value {
         json!({"public_id":self.public_id(),"display_name":self.name,"tag":self.tag})
     }
+
+    /// 객실에 저장된 참가자의 ID, 닉네임과 태그 형식을 검사한다.
     pub fn valid(&self) -> bool {
         self.id >= 10000000
             && !self.name.is_empty()
@@ -54,6 +60,7 @@ pub struct Room {
     #[serde(rename = "type")]
     kind: String,
     pub members: Vec<User>,
+    // 조건부 갱신에서 DB와 대조할 원문을 보관하고, 판 진행에는 아래 game을 쓴다.
     raw: Option<String>,
     #[serde(skip)]
     game: Option<Game>,
@@ -74,6 +81,8 @@ pub enum Op {
 }
 
 const ROUNDS: NonZeroU32 = NonZeroU32::new(600000).unwrap();
+
+/// 저장된 객실 비밀번호에서 솔트와 해시를 분리하고 각각의 길이를 확인한다.
 fn credentials(value: &str) -> Result<([u8; 16], [u8; 32])> {
     let (s, h) = value.split_once(':').ok_or(CORRUPT)?;
     let (mut salt, mut hash) = ([0; 16], [0; 32]);
@@ -82,11 +91,13 @@ fn credentials(value: &str) -> Result<([u8; 16], [u8; 32])> {
     Ok((salt, hash))
 }
 
+/// 입장할 때는 기존 해시로 비밀번호를 확인하고, 설정할 때는 새 솔트로 해시를 만든다.
 async fn password(value: &str, verify: Option<String>) -> Result<String> {
     if value.trim().is_empty() {
         return Err(PASSWORD_ERROR);
     }
     let value = value.to_owned();
+    // 해시를 계산하는 동안 다른 객실의 비동기 작업이 밀리지 않도록 별도 스레드에서 실행한다.
     tokio::task::spawn_blocking(move || {
         if let Some(existing) = verify {
             let (salt, hash) = credentials(&existing)?;
@@ -110,6 +121,7 @@ async fn password(value: &str, verify: Option<String>) -> Result<String> {
 }
 
 impl Room {
+    /// 객실을 만든 사람을 첫 자리에 두고 방장으로 지정한다.
     pub fn new(id: String, user: User) -> Self {
         Self {
             id,
@@ -126,24 +138,7 @@ impl Room {
         }
     }
 
-    pub async fn load(db: &Db, dict: &Lexicon, id: &str, started: f64) -> Result<Option<Self>> {
-        let rows = db.query(READ_ROOM, json!([id])).await?;
-        let Some(row) = rows.first() else {
-            return Ok(None);
-        };
-        let mut r: Self =
-            serde_json::from_str(row.first().and_then(Value::as_str).ok_or(INTERNAL)?)
-                .map_err(|_| CORRUPT)?;
-        if r.id != id || r.version == 0 {
-            return Err(CORRUPT);
-        }
-        if let Some(raw) = &r.raw {
-            r.game = Some(Game::restore(raw, &r.ids(), started)?)
-        }
-        r.validate(dict)?;
-        Ok(Some(r))
-    }
-
+    /// 참가자와 준비 상태를 검사하고 객실 상태가 판의 진행 상황과 맞는지 확인한다.
     fn validate(&self, dict: &Lexicon) -> Result<()> {
         if self.kind != KIND
             || self.name.trim().is_empty()
@@ -151,6 +146,7 @@ impl Room {
         {
             return Err(CORRUPT);
         }
+        // 같은 ID가 두 번 나오면 두 번째 자리부터 최초 위치와 일치하지 않는다.
         for (i, user) in self.members.iter().enumerate() {
             if !user.valid()
                 || self.index(user.id) != Some(i)
@@ -174,6 +170,7 @@ impl Room {
         }
     }
 
+    /// 저장 응답을 잃었을 때 버전과 쓰기 ID, 실제 저장 내용까지 대조한다.
     pub fn same(&self, r: &Self) -> bool {
         self.version == r.version
             && self.write == r.write
@@ -185,16 +182,22 @@ impl Room {
             && self.raw == r.raw
     }
 
+    /// 입장 순서대로 참가자 ID를 모은다. 첫 번째 ID가 현재 방장이다.
     fn ids(&self) -> Vec<i64> {
         self.members.iter().map(|m| m.id).collect()
     }
+
+    /// 현재 객실 명단에서 참가자의 위치를 찾는다. 앞사람이 나가면 한 칸씩 당겨진다.
     pub fn index(&self, id: i64) -> Option<usize> {
         self.members.iter().position(|m| m.id == id)
     }
+
+    /// 대기 중이거나 판이 끝난 객실에는 차례 마감 시각이 없다.
     pub fn deadline(&self) -> Option<f64> {
         self.game.as_ref().and_then(Game::deadline)
     }
 
+    /// 참가자에게 보여 줄 객실 정보와 판 상태를 만든다. 비밀번호는 설정 여부만 공개한다.
     pub fn detail(&self) -> Value {
         let members: Vec<_> = self
             .members
@@ -207,12 +210,25 @@ impl Room {
                 profile
             })
             .collect();
-        let game = self.game.as_ref().map(
-            |g| json!({"game_type":KIND,"match_id":self.match_id,"state":g.view(&self.ids())}),
-        );
-        json!({"id":self.id,"name":self.name,"status":self.status,"is_private":self.password.is_some(),"members":members,"game":game})
+        let game = self.game.as_ref().map(|game| {
+            json!({
+                "game_type": KIND,
+                "match_id": self.match_id,
+                "state": game.view(&self.ids()),
+            })
+        });
+
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "status": self.status,
+            "is_private": self.password.is_some(),
+            "members": members,
+            "game": game,
+        })
     }
 
+    /// 같은 판에서 같은 참가자가 보낸 요청 ID가 이미 처리됐는지 확인한다.
     pub fn duplicate(&self, id: i64, body: &Value) -> bool {
         self.index(id).is_some()
             && self.match_id.as_deref() == body["match_id"].as_str()
@@ -222,6 +238,7 @@ impl Room {
                 .is_some_and(|g| g.seen(id, body["request_id"].as_str().unwrap_or_default()))
     }
 
+    /// 객실 상태와 요청자의 권한을 확인한 뒤 객실 사본에 변경을 적용한다.
     pub async fn apply(
         &mut self,
         dict: &Lexicon,
@@ -230,29 +247,17 @@ impl Room {
         body: &Value,
         received: f64,
     ) -> Result<()> {
-        let seat = self.index(user.id);
         if op == Op::Leave {
             return self.leave(user.id);
         }
         if op == Op::Words {
-            if self.match_id.as_deref() != body["match_id"].as_str() {
-                return Err(CONFLICT);
-            }
-            seat.ok_or(NOT_MEMBER)?;
-            self.game.as_mut().ok_or(CONFLICT)?.submit(
-                dict,
-                user.id,
-                body["request_id"].as_str().ok_or(INVALID)?,
-                body["turn"].as_u64().ok_or(INVALID)? as usize,
-                body["word"].as_str().ok_or(INVALID)?,
-                received,
-            )?;
-            self.check_end();
-            return Ok(());
+            return self.submit_word(dict, user.id, body, received);
         }
         if op != Op::Rematch && self.status != "waiting" {
             return Err(NOT_WAITING);
         }
+
+        let seat = self.index(user.id);
         match op {
             Op::Join | Op::Quick => {
                 if seat.is_some() {
@@ -304,6 +309,7 @@ impl Room {
                 self.status = "playing".into();
             }
             Op::Rematch => {
+                // 이전 판의 재대결 요청이 늦게 도착해 새 판의 결과를 지우지 않도록 한다.
                 if self.status != "finished"
                     || self.match_id.as_deref() != body["match_id"].as_str()
                 {
@@ -316,6 +322,24 @@ impl Room {
         Ok(())
     }
 
+    /// 판 ID와 참가 자격을 확인한 뒤 접수 시각을 그대로 넘겨 단어를 판정한다.
+    fn submit_word(&mut self, dict: &Lexicon, id: i64, body: &Value, received: f64) -> Result<()> {
+        if self.match_id.as_deref() != body["match_id"].as_str() {
+            return Err(CONFLICT);
+        }
+        self.index(id).ok_or(NOT_MEMBER)?;
+        let game = self.game.as_mut().ok_or(CONFLICT)?;
+
+        let request_id = body["request_id"].as_str().ok_or(INVALID)?;
+        let turn = body["turn"].as_u64().ok_or(INVALID)? as usize;
+        let word = body["word"].as_str().ok_or(INVALID)?;
+        game.submit(dict, id, request_id, turn, word, received)?;
+
+        self.check_end();
+        Ok(())
+    }
+
+    /// 마지막 사람이 나가면 객실을 닫는다. 진행 중인 판에만 이탈을 반영한다.
     pub fn leave(&mut self, id: i64) -> Result<()> {
         let i = self.index(id).ok_or(NOT_MEMBER)?;
         self.members.remove(i);
@@ -323,6 +347,7 @@ impl Room {
             self.clear("closed");
             return Ok(());
         }
+        // 방장이 나가면 다음 참가자가 방장을 맡으므로 손님일 때의 준비 표시를 지운다.
         self.members[0].ready = false;
         if self.status == "playing" {
             let ids = self.ids();
@@ -332,119 +357,24 @@ impl Room {
         Ok(())
     }
 
+    /// 시간 초과 감점을 반영한 뒤 마지막 차례였다면 객실도 종료 상태로 바꾼다.
     pub fn timeout(&mut self) -> Result<()> {
         self.game.as_mut().ok_or(CORRUPT)?.timeout()?;
         self.check_end();
         Ok(())
     }
 
+    /// 정상 종료와 중도 이탈 모두 다음 차례의 마감 시각이 없으면 판이 끝난다.
     fn check_end(&mut self) {
         if self.deadline().is_none() {
             self.status = "finished".into()
         }
     }
 
+    /// 재대결이나 객실 폐쇄 시 현재 판과 객실의 연결을 끊는다.
     fn clear(&mut self, status: &str) {
         self.status = status.into();
         self.game = None;
         self.match_id = None;
-    }
-
-    pub fn prepare(
-        &mut self,
-        old: Option<&Self>,
-        dict: &Lexicon,
-        game_only: bool,
-    ) -> Result<Vec<Statement>> {
-        if self.status != "closed" {
-            self.validate(dict)?
-        }
-        self.version += 1;
-        self.write = Uuid::new_v4().to_string();
-        self.raw = self
-            .game
-            .as_ref()
-            .map(serde_json::to_string)
-            .transpose()
-            .map_err(|_| INTERNAL)?;
-        let ids = json!(self.ids()).to_string();
-        let (id, write, mid) = (&self.id, &self.write, &self.match_id);
-        let mut batch = vec![];
-        if game_only {
-            let old = old.ok_or(CONFLICT)?;
-            let a = old.raw.as_deref().ok_or(CORRUPT)?;
-            let b = self.raw.as_deref().ok_or(CORRUPT)?;
-            // SQLite substr는 UTF-8 바이트가 아닌 문자 단위로 센다.
-            let prefix = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
-            let suffix = &b[b.char_indices().nth(prefix).map_or(b.len(), |(i, _)| i)..];
-            batch.push(Statement::new(
-                UPDATE_GAME,
-                json!([
-                    prefix,
-                    suffix,
-                    self.status,
-                    write,
-                    id,
-                    old.version,
-                    mid,
-                    KIND,
-                    a,
-                    ids
-                ]),
-            ));
-        } else {
-            batch.push(if let Some(old) = old {
-                Statement::new(
-                    UPDATE_ROOM,
-                    json!([
-                        self.name,
-                        self.status,
-                        self.password,
-                        write,
-                        mid,
-                        mid,
-                        mid,
-                        self.raw,
-                        self.status,
-                        id,
-                        old.version,
-                        KIND,
-                        ids
-                    ]),
-                )
-            } else {
-                Statement::new(
-                    INSERT_ROOM,
-                    json!([
-                        id,
-                        self.name,
-                        self.password,
-                        write,
-                        KIND,
-                        id,
-                        self.members[0].id
-                    ]),
-                )
-            });
-            let ready: Vec<_> = self
-                .members
-                .iter()
-                .filter(|p| p.ready)
-                .map(|p| p.id)
-                .collect();
-            batch.push(Statement::new(REMOVE_MEMBERS, json!([id, id, write, ids])));
-            batch.push(Statement::new(
-                SAVE_MEMBERS,
-                json!([id, id, json!(ready).to_string(), ids, id, write]),
-            ));
-        }
-        if old.is_some_and(|r| r.status == "playing") && self.status == "finished" {
-            let (reason, results) = self.game.as_ref().ok_or(CORRUPT)?.results();
-            batch.push(Statement::new(
-                INSERT_RESULTS,
-                json!([reason, results, id, write]),
-            ));
-        }
-        Ok(batch)
     }
 }

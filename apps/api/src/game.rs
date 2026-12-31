@@ -1,12 +1,15 @@
 use crate::{
     error::*,
-    lexicon::{Lexicon, letters},
+    lexicon::{Lexicon, Verdict, letters},
     now,
 };
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+
+mod restore;
+#[cfg(test)]
+mod tests;
 
 const ROLES: [&str; 12] = [
     "쥐",
@@ -23,6 +26,8 @@ const ROLES: [&str; 12] = [
     "돼지",
 ];
 const ROUNDS: usize = 8;
+const TURN_SECONDS: f64 = 10.0;
+const MAX_ATTEMPTS: usize = 50;
 pub const CAPACITY: usize = 4;
 pub const MAX_TURNS: usize = ROUNDS * CAPACITY;
 pub const KIND: &str = "word_chain";
@@ -31,15 +36,18 @@ pub const KIND: &str = "word_chain";
 pub struct Game {
     session_version: u8,
     state: Chain,
+    // 재시작 후에도 재전송을 구별하도록 처리 종류, 사용자 ID, 요청 키를 함께 저장한다.
     processed: Vec<(String, i64, String)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Chain {
+    // 시작할 때 정한 자리 순서대로 캐릭터와 점수를 기록한다.
     players: Vec<i64>,
     roles: Vec<String>,
     scores: Vec<i64>,
+    // 도중에 나간 사람은 이 목록에서만 뺀다.
     active: Vec<i64>,
     turn: usize,
     #[serde(deserialize_with = "Deserialize::deserialize")]
@@ -49,12 +57,8 @@ struct Chain {
     attempts: usize,
 }
 
-fn ordered(ids: &[i64], all: &[i64]) -> bool {
-    let mut iter = all.iter();
-    ids.iter().all(|id| iter.any(|i| i == id))
-}
-
 impl Game {
+    /// 입장 순서대로 자리를 정하고 캐릭터를 중복 없이 배정한다.
     pub fn start(ids: Vec<i64>, at: f64) -> Self {
         let mut roles = ROLES;
         roles.shuffle(&mut rand::rng());
@@ -71,88 +75,24 @@ impl Game {
                 turn: 0,
                 attempts: 0,
                 message: String::new(),
-                next_deadline: Some(at + 10.0),
+                next_deadline: Some(at + TURN_SECONDS),
             },
         }
     }
 
-    pub fn restore(raw: &str, ids: &[i64], started: f64) -> Result<Self> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Saved {
-            Current(Game),
-            Bare(Chain),
-            Legacy(Value),
-        }
-        match serde_json::from_str(raw).map_err(|_| CORRUPT)? {
-            Saved::Current(g) => Ok(g),
-            Saved::Bare(state) => Ok(Self {
-                session_version: 1,
-                state,
-                processed: vec![],
-            }),
-            Saved::Legacy(v) if v == json!({"finished":ids.len()==1}) && ids.len() <= CAPACITY => {
-                let mut game = Self::start(ids.to_vec(), started);
-                game.state.roles = ROLES[..ids.len()].iter().map(|r| r.to_string()).collect();
-                if ids.len() == 1 {
-                    game.state.next_deadline = None
-                }
-                Ok(game)
-            }
-            _ => Err(CORRUPT),
-        }
-    }
-
-    pub fn validate(&self, ids: &[i64], dict: &Lexicon) -> Result<()> {
-        let s = &self.state;
-        let n = s.players.len();
-        if self.session_version != 1
-            || !(1..=CAPACITY).contains(&n)
-            || ids.is_empty()
-            || s.players.iter().any(|&id| id <= 0)
-            || s.players.iter().collect::<HashSet<_>>().len() != n
-            || !ordered(&s.active, &s.players)
-            || !ordered(ids, &s.active)
-            || s.roles.len() != n
-            || s.roles.iter().collect::<HashSet<_>>().len() != n
-            || s.roles.iter().any(|r| !ROLES.contains(&r.as_str()))
-            || s.scores.len() != n
-            || s.turn > n * ROUNDS
-            || s.words.len() > s.turn
-            || s.attempts > 50
-            || s.message.chars().count() > 100
-            || s.next_deadline.is_none() != (s.turn == n * ROUNDS || s.active.len() == 1)
-            || s.next_deadline.is_some_and(|t| {
-                t <= 0.0 || t >= 1e11 || s.active != ids || !ids.contains(&s.players[s.seat()])
-            })
-        {
-            return Err(CORRUPT);
-        }
-        let mut seen = HashSet::new();
-        for key @ (source, id, request) in &self.processed {
-            if !seen.insert(key)
-                || *id <= 0
-                || request.trim().is_empty()
-                || request.chars().count() > 128
-                || !(source == "action"
-                    || source == "departure" && request == "leave" && !ids.contains(id))
-            {
-                return Err(CORRUPT);
-            }
-        }
-        dict.verify(&s.words)
-    }
-
+    /// 현재 차례의 마감 시각을 반환한다. 판이 끝나면 `None`이다.
     pub fn deadline(&self) -> Option<f64> {
         self.state.next_deadline
     }
 
+    /// 이번 판에서 이 참가자의 요청 키를 이미 처리했는지 확인한다.
     pub fn seen(&self, id: i64, key: &str) -> bool {
         self.processed
             .iter()
             .any(|(source, user, request)| source == "action" && *user == id && request == key)
     }
 
+    /// 차례와 접수 시각을 확인한 뒤 사전 판정을 점수와 진행 상태에 반영한다.
     pub fn submit(
         &mut self,
         dict: &Lexicon,
@@ -162,77 +102,86 @@ impl Game {
         word: &str,
         received: f64,
     ) -> Result<()> {
-        let s = &mut self.state;
-        let left = s.next_deadline.ok_or(CONFLICT)? - received;
-        if turn != s.turn
-            || s.players[s.seat()] != id
-            || s.attempts >= 50
-            || left <= 0.0
-            || left > 10.0
-        {
-            return Err(CONFLICT);
-        }
-        let (reason, points) = dict.judge(word, &s.words, left)?;
-        s.score(&reason, points)?;
+        let seconds_left = self.state.seconds_left(id, turn, received)?;
+        let verdict = dict.judge(word, &self.state.words)?;
+        self.state.apply_verdict(word, verdict, seconds_left)?;
+
+        // 오답도 기록해야 같은 요청이 다시 왔을 때 감점과 시도 횟수가 중복되지 않는다.
         self.processed.push(("action".into(), id, key.into()));
-        if points > 0 {
-            s.words.push(word.into());
-            s.advance()
-        } else {
-            s.attempts += 1
-        }
         Ok(())
     }
 
+    /// 시간 초과로 감점해도 다음 사람은 마지막 인정 단어부터 이어 간다.
     pub fn timeout(&mut self) -> Result<()> {
         self.state.score("시간 초과", -10)?;
         self.state.advance();
         Ok(())
     }
 
+    /// 한 명만 남으면 판을 끝낸다. 두 명 이상 남으면 나간 사람의 차례만 건너뛴다.
     pub fn leave(&mut self, id: i64, remaining: Vec<i64>) {
         self.processed
             .push(("departure".into(), id, "leave".into()));
-        let s = &mut self.state;
-        s.active = remaining;
-        if s.active.len() == 1 {
-            s.next_deadline = None;
-            s.message = "다른 참가자가 모두 나갔어요.".into();
-        } else if s.players[s.seat()] == id {
-            s.advance()
+        let state = &mut self.state;
+        state.active = remaining;
+        if state.active.len() == 1 {
+            state.next_deadline = None;
+            state.message = "다른 참가자가 모두 나갔어요.".into();
+        } else if state.players[state.seat()] == id {
+            state.advance()
         }
     }
 
+    /// 종료 사유와 저장용 결과를 만든다. 중도 이탈자의 점수도 원래 자리에 남긴다.
     pub fn results(&self) -> (&'static str, String) {
-        let s = &self.state;
-        let reason = if s.active.len() == 1 {
+        let state = &self.state;
+        let reason = if state.active.len() == 1 {
             "early_exit"
         } else {
             "completed"
         };
-        let results: Vec<_> = (0..s.players.len()).map(|i| s.result(i)).collect();
+        let results: Vec<_> = (0..state.players.len()).map(|i| state.result(i)).collect();
         (reason, json!(results).to_string())
     }
 
+    /// 판 참가자와 현재 객실 명단을 대조해 화면에 보낼 상태를 만든다.
     pub fn view(&self, ids: &[i64]) -> Value {
-        let s = &self.state;
-        let players: Vec<_> = s
+        let state = &self.state;
+        let players: Vec<_> = state
             .active
             .iter()
             .map(|id| {
-                let mut player = s.result(s.index(id));
+                let mut player = state.result(state.index(id));
+                // 판이 끝난 뒤 나간 사람은 순위표에 남고 객실 명단에서만 빠진다.
                 player["member"] = json!(ids.iter().position(|i| i == id));
                 player
             })
             .collect();
-        let current = s
-            .next_deadline
-            .and_then(|_| s.active.iter().position(|&id| id == s.players[s.seat()]));
-        let mut view = json!({"finished":s.next_deadline.is_none(),"round":ROUNDS.min(1+s.turn/s.players.len()),
-            "turn":s.turn,"current":current,"deadline":s.next_deadline,"words":s.words,
-            "starting_letters":if current.is_some(){letters(&s.words)}else{vec![]},
-            "message":s.message,"players":players});
-        if let Some(t) = s.next_deadline {
+        // current는 응답의 players 배열을 가리키므로 중도 이탈자를 빼고 위치를 다시 찾는다.
+        let current = state.next_deadline.and_then(|_| {
+            state
+                .active
+                .iter()
+                .position(|&id| id == state.players[state.seat()])
+        });
+        let starting_letters = if current.is_some() {
+            letters(&state.words)
+        } else {
+            vec![]
+        };
+
+        let mut view = json!({
+            "finished": state.next_deadline.is_none(),
+            "round": ROUNDS.min(1 + state.turn / state.players.len()),
+            "turn": state.turn,
+            "current": current,
+            "deadline": state.next_deadline,
+            "words": state.words,
+            "starting_letters": starting_letters,
+            "message": state.message,
+            "players": players,
+        });
+        if let Some(t) = state.next_deadline {
             view["remaining_ms"] = json!(((t - now()) * 1000.0).round() as u64)
         }
         view
@@ -240,13 +189,59 @@ impl Game {
 }
 
 impl Chain {
+    /// 이탈자의 자리까지 포함해 현재 차례의 자리 번호를 구한다.
     fn seat(&self) -> usize {
         self.turn % self.players.len()
     }
+
+    /// 참가자 ID로 판을 시작할 때 배정한 자리를 찾는다.
     fn index(&self, id: &i64) -> usize {
         self.players.iter().position(|i| i == id).unwrap()
     }
 
+    /// 제출할 수 있는 차례라면 서버가 요청을 접수했을 때 남은 초를 반환한다.
+    fn seconds_left(&self, id: i64, turn: usize, received: f64) -> Result<f64> {
+        let remaining = self.next_deadline.ok_or(CONFLICT)? - received;
+        // 남은 시간이 한 턴보다 길면 이번 차례가 시작되기 전에 들어온 요청이다.
+        if turn != self.turn
+            || self.players[self.seat()] != id
+            || self.attempts >= MAX_ATTEMPTS
+            || remaining <= 0.0
+            || remaining > TURN_SECONDS
+        {
+            return Err(CONFLICT);
+        }
+        Ok(remaining)
+    }
+
+    /// 인정된 단어만 목록에 넣고 차례를 넘긴다. 오답은 기존 마감 시각을 유지한다.
+    fn apply_verdict(&mut self, word: &str, verdict: Verdict, seconds_left: f64) -> Result<()> {
+        match verdict {
+            Verdict::Accepted => {
+                self.score(word, points_for_time(seconds_left))?;
+                self.words.push(word.to_owned());
+                self.advance();
+                return Ok(());
+            }
+            Verdict::Duplicate => self.score("이미 사용한 단어예요", -10)?,
+            Verdict::UnknownNoun => self.score("사전에 없는 명사예요", -5)?,
+            Verdict::DeadEnd => self.score("한방 단어예요", 0)?,
+            Verdict::WrongStart(allowed) => {
+                let prefix = allowed
+                    .iter()
+                    .map(char::to_string)
+                    .collect::<Vec<_>>()
+                    .join("’ 또는 ‘");
+                self.score(&format!("‘{prefix}’ 글자로 시작해 주세요"), 0)?;
+            }
+        }
+
+        // 감점이 없는 한방 단어와 첫 글자 오류도 한 번의 시도로 센다.
+        self.attempts += 1;
+        Ok(())
+    }
+
+    /// 현재 자리의 누적 점수를 갱신하고 이번 점수 변동을 안내 문구에 담는다.
     fn score(&mut self, reason: &str, points: i64) -> Result<()> {
         let i = self.seat();
         self.scores[i] = self.scores[i].checked_add(points).ok_or(CORRUPT)?;
@@ -254,21 +249,24 @@ impl Chain {
         Ok(())
     }
 
+    /// 이탈자의 차례를 건너뛴다. 남은 차례가 없으면 마감 시각을 비워 판을 끝낸다.
     fn advance(&mut self) {
         self.attempts = 0;
         self.next_deadline = None;
-        while self.turn < self.players.len() * ROUNDS {
+
+        let total_turns = self.players.len() * ROUNDS;
+        while self.turn < total_turns {
             self.turn += 1;
-            if self.turn < self.players.len() * ROUNDS
-                && self.active.contains(&self.players[self.seat()])
-            {
-                self.next_deadline = Some(now() + 10.0);
+            if self.turn < total_turns && self.active.contains(&self.players[self.seat()]) {
+                self.next_deadline = Some(now() + TURN_SECONDS);
                 break;
             }
         }
     }
 
+    /// 중도 이탈자는 순위에서 제외하고 점수와 캐릭터만 남긴다.
     fn result(&self, i: usize) -> Value {
+        // 자신보다 높은 점수만 세면 공동 1위가 두 명일 때 다음은 3위가 된다.
         let rank = self.active.contains(&self.players[i]).then(|| {
             1 + self
                 .active
@@ -276,74 +274,19 @@ impl Chain {
                 .filter(|id| self.scores[self.index(id)] > self.scores[i])
                 .count()
         });
-        json!({"role":self.roles[i],"score":self.scores[i],"rank":rank})
+        json!({"role": self.roles[i], "score": self.scores[i], "rank": rank})
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::lexicon::tests::fixture;
-
-    #[test]
-    fn score_uses_receipt_time_and_only_success_advances() {
-        let dict = fixture();
-        for (left, points) in [(8.0, 10), (5.0, 5), (3.0, 3), (0.01, 1)] {
-            let mut game = Game::start(vec![1, 2], 100.0);
-            assert_eq!(
-                game.submit(&dict, 1, "late", 0, "사과", 110.0),
-                Err(CONFLICT)
-            );
-            game.submit(&dict, 1, "bad", 0, "없는말", 100.1).unwrap();
-            assert_eq!(game.deadline(), Some(110.0));
-            game.submit(&dict, 1, "ok", 0, "사과", 110.0 - left)
-                .unwrap();
-            assert_eq!(game.state.scores[0], points - 5);
-            game.submit(&dict, 2, "again", 1, "사과", now()).unwrap();
-            game.timeout().unwrap();
-            assert_eq!(game.state.scores[1], -20);
-            assert_eq!(game.state.turn, 2);
-        }
-    }
-
-    #[test]
-    fn restored_history_and_deadline_are_checked() {
-        let dict = fixture();
-        let ids = [1, 2];
-        let mut game = Game::start(ids.to_vec(), now());
-        game.submit(&dict, 1, "x", 0, "사과", now()).unwrap();
-        let mut record = json!(game);
-        let read = |v: &Value| {
-            Game::restore(&v.to_string(), &ids, now()).and_then(|g| g.validate(&ids, &dict))
-        };
-        assert!(read(&record).is_ok());
-        record["processed"] = json!([["action", 1, "x"], ["action", 1, "x"]]);
-        assert_eq!(read(&record), Err(CORRUPT));
-        record["processed"] = json!([["departure", 1, "leave"]]);
-        assert_eq!(read(&record), Err(CORRUPT));
-        record["processed"] = json!([]);
-        record["state"]
-            .as_object_mut()
-            .unwrap()
-            .remove("next_deadline");
-        assert_eq!(read(&record), Err(CORRUPT));
-    }
-
-    #[test]
-    fn departure_preserves_seats_and_finished_ranks() {
-        let mut g = Game::start(vec![1, 2, 3, 4], now());
-        g.state.scores = vec![5, 10, 5, 0];
-        g.leave(2, vec![1, 3, 4]);
-        for _ in 0..24 {
-            g.timeout().unwrap()
-        }
-        assert_eq!(g.deadline(), None);
-        let (reason, raw) = g.results();
-        let results: Value = serde_json::from_str(&raw).unwrap();
-        assert_eq!(reason, "completed");
-        assert_eq!(results[1]["rank"], Value::Null);
-        assert_eq!(results[3]["rank"], 3);
-        assert_eq!(g.view(&[4])["players"][0]["member"], Value::Null);
-        assert_eq!(g.view(&[4])["players"][1]["rank"], 1);
+/// 정답을 접수했을 때 남은 시간으로 점수를 정한다. 경계값은 높은 점수에 포함한다.
+fn points_for_time(seconds_left: f64) -> i64 {
+    if seconds_left >= 8.0 {
+        10
+    } else if seconds_left >= 5.0 {
+        5
+    } else if seconds_left >= 3.0 {
+        3
+    } else {
+        1
     }
 }
