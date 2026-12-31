@@ -3,6 +3,7 @@
 ## 1. Cloudflare 준비
 
 - Workers Paid 및 `workers.dev` 하위 도메인 활성화
+- `game-prod`와 같은 계정에서 `haejillyeok.com` 영역(Zone)이 활성 상태인지 확인
 - 비공개 R2 Standard 버킷 `haejillyeok-pulumi-state` 생성
 - 버킷 전용 S3 키 발급 (Pulumi 상태 읽기 및 쓰기)
 
@@ -15,7 +16,7 @@
 | 환경 | 토큰 용도 | Required reviewers |
 | --- | --- | --- |
 | `infra-preview` | 인프라 조회 | 끔 |
-| `prod-infra` | Worker, 컨테이너, D1, R2 관리 | 지정 |
+| `prod-infra` | Worker와 커스텀 도메인(`Workers Scripts Write`), 컨테이너, D1, R2 관리 | 지정 |
 | `prod-api` | 이미지 업로드 및 컨테이너 갱신 | 지정 |
 | `prod-web` | Worker 배포 | 지정 |
 | `prod-db` | D1 마이그레이션 | 지정 |
@@ -42,7 +43,13 @@ GitHub Actions에서 각 워크플로의 **Run workflow**를 누르고 `main`을
 | 4 | 웹 | Worker에 D1 바인딩과 컨테이너 내부 배치 경로를 배포합니다. |
 | 5 | API | `publish_only`를 해제합니다. D1 스키마를 확인하고 API 컨테이너에 이미지와 환경 변수를 적용합니다. |
 
-배포 후 운영 주소에서 로비 `/`와 API `/api/v1/health`를 확인합니다.
+### 운영 도메인 연결
+
+기존 서비스에 도메인만 추가할 때는 **운영 인프라** 워크플로만 실행합니다. 변경 계획에서 `web-domain` 생성과 기존 Worker 유지 여부를 확인한 뒤 승인합니다.
+
+Pulumi는 [운영 설정](../infra/pulumi/Pulumi.prod.yaml)의 `game:apexDomain`을 사용해 `haejillyeok.com`을 `game-prod`에 연결합니다. Cloudflare가 루트 도메인의 DNS 레코드와 인증서를 자동으로 생성합니다. 대시보드나 Wrangler에 같은 도메인을 중복 등록하지 마세요. 기존 Azure API 서브도메인의 CNAME은 그대로 둡니다.
+
+인증서 발급 후 [로비](https://haejillyeok.com/)와 [API 상태](https://haejillyeok.com/api/v1/health)를 확인하고 게임방에 입장해 WebSocket 연결을 확인합니다.
 
 ## 4. 스택과 배포 ID 관리
 

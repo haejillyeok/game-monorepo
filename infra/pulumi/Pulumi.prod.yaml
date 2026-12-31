@@ -1,4 +1,5 @@
 config:
   game:name: game-prod
+  game:apexDomain: haejillyeok.com
   game:containerSize: lite
   game:containerLimit: 1
