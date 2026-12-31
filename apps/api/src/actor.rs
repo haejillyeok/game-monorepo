@@ -2,7 +2,7 @@ use crate::{
     App,
     error::*,
     now,
-    room::{Op, Room, User},
+    room::{Op, Room, SaveScope, User},
     socket::{Snapshot, mask},
     sql,
 };
@@ -263,14 +263,18 @@ impl Actor {
             let delay = (self.next() - now()).clamp(0.0, 3600.0);
             tokio::select! {
                 biased;
-                job=rx.recv()=>{
-                    let Some(job)=job else{break};
-                    if matches!(job.action,Action::Stop){break}
+                job = rx.recv() => {
+                    let Some(job) = job else { break };
+                    if matches!(job.action, Action::Stop) {
+                        break;
+                    }
+
+                    // 마감 전에 접수한 요청은 대기열에서 늦게 꺼내도 유효하다.
                     self.run_due(job.received).await;
-                    let result=self.handle(job.action,&job.user,job.expires,job.received).await;
-                    let _=job.reply.send(result);
+                    let result = self.handle(job.action, &job.user, job.expires, job.received).await;
+                    let _ = job.reply.send(result);
                 }
-                _=tokio::time::sleep(Duration::from_secs_f64(delay))=>self.run_due(now()).await,
+                _ = tokio::time::sleep(Duration::from_secs_f64(delay)) => self.run_due(now()).await,
             }
             if self.current.is_none() && self.pending.is_empty() {
                 let mut registry = self.app.registry.lock().unwrap();
@@ -355,7 +359,9 @@ impl Actor {
             let Some(room) = &self.current else { return };
             let mut change = room.as_ref().clone();
             if next == self.turn_at() {
-                if change.timeout().is_err() || self.save(change, true).await.is_err() {
+                if change.timeout().is_err()
+                    || self.save(change, SaveScope::GameOnly).await.is_err()
+                {
                     self.turn_retry = now() + 1.0
                 }
                 continue;
@@ -375,14 +381,14 @@ impl Actor {
                     }
                 }
             }
-            if self.save(change, false).await.is_err() {
+            if self.save(change, SaveScope::RoomAndMembers).await.is_err() {
                 eprintln!("객실 만료 처리 재확인 {}", self.id)
             }
         }
     }
 
-    async fn save(&mut self, mut change: Room, game_only: bool) -> Result<()> {
-        let batch = change.prepare(self.current.as_deref(), &self.app.dict, game_only)?;
+    async fn save(&mut self, mut change: Room, scope: SaveScope) -> Result<()> {
+        let batch = change.prepare(self.current.as_deref(), &self.app.dict, scope)?;
         match self.app.db.write(batch).await {
             Ok(true) => {
                 self.resolve(Some(&change), now());
@@ -535,27 +541,39 @@ impl Actor {
         }
     }
 
-    async fn request(&mut self, op: Op, user: &User, body: &Value, at: f64) -> Result<Value> {
-        let id = user.id;
-        for attempt in 0..2 {
-            let expired = |p: &Member| p.expires <= at;
-            if op == Op::Quick && (!self.pending.is_empty() || self.members.values().any(expired)) {
-                return Err(UNAVAILABLE);
-            }
-            if op == Op::Show {
-                let room = self.current.as_ref().ok_or(MISSING)?;
-                room.index(id).ok_or(NOT_MEMBER)?;
-                return Ok(room.detail());
-            }
-            if !self.pending.is_empty()
-                && (!matches!(op, Op::Join | Op::Leave | Op::Configure | Op::Ready)
-                    || self.pending_member(id))
-                || self.members.get(&id).is_some_and(expired)
-                || matches!(op, Op::Start | Op::Words) && self.members.values().any(expired)
-                || op == Op::Join && self.members.values().all(expired)
-            {
+    fn check_change(&self, op: Op, id: i64, at: f64) -> Result<()> {
+        let expired = |member: &Member| member.expires <= at;
+        if op == Op::Quick && (!self.pending.is_empty() || self.members.values().any(expired)) {
+            return Err(UNAVAILABLE);
+        }
+
+        if !self.pending.is_empty() {
+            let can_continue = matches!(op, Op::Join | Op::Leave | Op::Configure | Op::Ready);
+            if !can_continue || self.pending_member(id) {
                 return Err(CONFLICT);
             }
+        }
+        if self.members.get(&id).is_some_and(expired) {
+            return Err(CONFLICT);
+        }
+
+        match op {
+            Op::Start | Op::Words if self.members.values().any(expired) => Err(CONFLICT),
+            Op::Join if self.members.values().all(expired) => Err(CONFLICT),
+            _ => Ok(()),
+        }
+    }
+
+    async fn request(&mut self, op: Op, user: &User, body: &Value, at: f64) -> Result<Value> {
+        let id = user.id;
+        if op == Op::Show {
+            let room = self.current.as_ref().ok_or(MISSING)?;
+            room.index(id).ok_or(NOT_MEMBER)?;
+            return Ok(room.detail());
+        }
+
+        for attempt in 0..2 {
+            self.check_change(op, id, at)?;
             let mut change = if op == Op::Create {
                 Room::new(self.id.clone(), user.clone())
             } else {
@@ -567,7 +585,12 @@ impl Actor {
                 room.clone()
             };
             change.apply(&self.app.dict, op, user, body, at).await?;
-            let result = self.save(change, op == Op::Words).await;
+
+            let scope = match op {
+                Op::Words => SaveScope::GameOnly,
+                _ => SaveScope::RoomAndMembers,
+            };
+            let result = self.save(change, scope).await;
             if result == Err(CONFLICT) && attempt == 0 && matches!(op, Op::Quick | Op::Words) {
                 if op == Op::Words {
                     self.app.db.user(id).await?;

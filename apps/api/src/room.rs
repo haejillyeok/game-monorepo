@@ -1,16 +1,17 @@
 use crate::{
-    db::{Db, Statement},
     error::*,
     game::{CAPACITY, Game, KIND},
     lexicon::Lexicon,
     now,
-    sql::*,
 };
 use ring::pbkdf2::{self, PBKDF2_HMAC_SHA256};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::num::NonZeroU32;
 use uuid::Uuid;
+
+mod storage;
+pub use storage::SaveScope;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct User {
@@ -24,9 +25,11 @@ impl User {
     pub fn public_id(&self) -> String {
         format!("{}#{}", self.name, self.tag)
     }
+
     pub fn profile(&self) -> Value {
         json!({"public_id":self.public_id(),"display_name":self.name,"tag":self.tag})
     }
+
     pub fn valid(&self) -> bool {
         self.id >= 10000000
             && !self.name.is_empty()
@@ -126,24 +129,6 @@ impl Room {
         }
     }
 
-    pub async fn load(db: &Db, dict: &Lexicon, id: &str, started: f64) -> Result<Option<Self>> {
-        let rows = db.query(READ_ROOM, json!([id])).await?;
-        let Some(row) = rows.first() else {
-            return Ok(None);
-        };
-        let mut r: Self =
-            serde_json::from_str(row.first().and_then(Value::as_str).ok_or(INTERNAL)?)
-                .map_err(|_| CORRUPT)?;
-        if r.id != id || r.version == 0 {
-            return Err(CORRUPT);
-        }
-        if let Some(raw) = &r.raw {
-            r.game = Some(Game::restore(raw, &r.ids(), started)?)
-        }
-        r.validate(dict)?;
-        Ok(Some(r))
-    }
-
     fn validate(&self, dict: &Lexicon) -> Result<()> {
         if self.kind != KIND
             || self.name.trim().is_empty()
@@ -188,9 +173,11 @@ impl Room {
     fn ids(&self) -> Vec<i64> {
         self.members.iter().map(|m| m.id).collect()
     }
+
     pub fn index(&self, id: i64) -> Option<usize> {
         self.members.iter().position(|m| m.id == id)
     }
+
     pub fn deadline(&self) -> Option<f64> {
         self.game.as_ref().and_then(Game::deadline)
     }
@@ -207,10 +194,22 @@ impl Room {
                 profile
             })
             .collect();
-        let game = self.game.as_ref().map(
-            |g| json!({"game_type":KIND,"match_id":self.match_id,"state":g.view(&self.ids())}),
-        );
-        json!({"id":self.id,"name":self.name,"status":self.status,"is_private":self.password.is_some(),"members":members,"game":game})
+        let game = self.game.as_ref().map(|game| {
+            json!({
+                "game_type": KIND,
+                "match_id": self.match_id,
+                "state": game.view(&self.ids()),
+            })
+        });
+
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "status": self.status,
+            "is_private": self.password.is_some(),
+            "members": members,
+            "game": game,
+        })
     }
 
     pub fn duplicate(&self, id: i64, body: &Value) -> bool {
@@ -230,29 +229,17 @@ impl Room {
         body: &Value,
         received: f64,
     ) -> Result<()> {
-        let seat = self.index(user.id);
         if op == Op::Leave {
             return self.leave(user.id);
         }
         if op == Op::Words {
-            if self.match_id.as_deref() != body["match_id"].as_str() {
-                return Err(CONFLICT);
-            }
-            seat.ok_or(NOT_MEMBER)?;
-            self.game.as_mut().ok_or(CONFLICT)?.submit(
-                dict,
-                user.id,
-                body["request_id"].as_str().ok_or(INVALID)?,
-                body["turn"].as_u64().ok_or(INVALID)? as usize,
-                body["word"].as_str().ok_or(INVALID)?,
-                received,
-            )?;
-            self.check_end();
-            return Ok(());
+            return self.submit_word(dict, user.id, body, received);
         }
         if op != Op::Rematch && self.status != "waiting" {
             return Err(NOT_WAITING);
         }
+
+        let seat = self.index(user.id);
         match op {
             Op::Join | Op::Quick => {
                 if seat.is_some() {
@@ -316,6 +303,22 @@ impl Room {
         Ok(())
     }
 
+    fn submit_word(&mut self, dict: &Lexicon, id: i64, body: &Value, received: f64) -> Result<()> {
+        if self.match_id.as_deref() != body["match_id"].as_str() {
+            return Err(CONFLICT);
+        }
+        self.index(id).ok_or(NOT_MEMBER)?;
+        let game = self.game.as_mut().ok_or(CONFLICT)?;
+
+        let request_id = body["request_id"].as_str().ok_or(INVALID)?;
+        let turn = body["turn"].as_u64().ok_or(INVALID)? as usize;
+        let word = body["word"].as_str().ok_or(INVALID)?;
+        game.submit(dict, id, request_id, turn, word, received)?;
+
+        self.check_end();
+        Ok(())
+    }
+
     pub fn leave(&mut self, id: i64) -> Result<()> {
         let i = self.index(id).ok_or(NOT_MEMBER)?;
         self.members.remove(i);
@@ -348,103 +351,5 @@ impl Room {
         self.status = status.into();
         self.game = None;
         self.match_id = None;
-    }
-
-    pub fn prepare(
-        &mut self,
-        old: Option<&Self>,
-        dict: &Lexicon,
-        game_only: bool,
-    ) -> Result<Vec<Statement>> {
-        if self.status != "closed" {
-            self.validate(dict)?
-        }
-        self.version += 1;
-        self.write = Uuid::new_v4().to_string();
-        self.raw = self
-            .game
-            .as_ref()
-            .map(serde_json::to_string)
-            .transpose()
-            .map_err(|_| INTERNAL)?;
-        let ids = json!(self.ids()).to_string();
-        let (id, write, mid) = (&self.id, &self.write, &self.match_id);
-        let mut batch = vec![];
-        if game_only {
-            let old = old.ok_or(CONFLICT)?;
-            let a = old.raw.as_deref().ok_or(CORRUPT)?;
-            let b = self.raw.as_deref().ok_or(CORRUPT)?;
-            // SQLite substr는 UTF-8 바이트가 아닌 문자 단위로 센다.
-            let prefix = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
-            let suffix = &b[b.char_indices().nth(prefix).map_or(b.len(), |(i, _)| i)..];
-            batch.push(Statement::new(
-                UPDATE_GAME,
-                json!([
-                    prefix,
-                    suffix,
-                    self.status,
-                    write,
-                    id,
-                    old.version,
-                    mid,
-                    KIND,
-                    a,
-                    ids
-                ]),
-            ));
-        } else {
-            batch.push(if let Some(old) = old {
-                Statement::new(
-                    UPDATE_ROOM,
-                    json!([
-                        self.name,
-                        self.status,
-                        self.password,
-                        write,
-                        mid,
-                        mid,
-                        mid,
-                        self.raw,
-                        self.status,
-                        id,
-                        old.version,
-                        KIND,
-                        ids
-                    ]),
-                )
-            } else {
-                Statement::new(
-                    INSERT_ROOM,
-                    json!([
-                        id,
-                        self.name,
-                        self.password,
-                        write,
-                        KIND,
-                        id,
-                        self.members[0].id
-                    ]),
-                )
-            });
-            let ready: Vec<_> = self
-                .members
-                .iter()
-                .filter(|p| p.ready)
-                .map(|p| p.id)
-                .collect();
-            batch.push(Statement::new(REMOVE_MEMBERS, json!([id, id, write, ids])));
-            batch.push(Statement::new(
-                SAVE_MEMBERS,
-                json!([id, id, json!(ready).to_string(), ids, id, write]),
-            ));
-        }
-        if old.is_some_and(|r| r.status == "playing") && self.status == "finished" {
-            let (reason, results) = self.game.as_ref().ok_or(CORRUPT)?.results();
-            batch.push(Statement::new(
-                INSERT_RESULTS,
-                json!([reason, results, id, write]),
-            ));
-        }
-        Ok(batch)
     }
 }
