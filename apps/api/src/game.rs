@@ -1,6 +1,6 @@
 use crate::{
     error::*,
-    lexicon::{Lexicon, Verdict, letters},
+    lexicon::{Dictionary, Lexicon, Verdict, letters},
     now,
 };
 use rand::seq::SliceRandom;
@@ -52,6 +52,8 @@ struct Chain {
     turn: usize,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     next_deadline: Option<f64>,
+    #[serde(default)]
+    dictionary: Dictionary,
     words: Vec<String>,
     message: String,
     attempts: usize,
@@ -71,6 +73,7 @@ impl Game {
                 active: ids,
                 roles: roles[..n].iter().map(|r| r.to_string()).collect(),
                 scores: vec![0; n],
+                dictionary: Dictionary::Nikl202606,
                 words: vec![],
                 turn: 0,
                 attempts: 0,
@@ -103,7 +106,9 @@ impl Game {
         received: f64,
     ) -> Result<()> {
         let seconds_left = self.state.seconds_left(id, turn, received)?;
-        let verdict = dict.judge(word, &self.state.words)?;
+        let verdict = dict
+            .index(self.state.dictionary)
+            .judge(word, &self.state.words)?;
         self.state.apply_verdict(word, verdict, seconds_left)?;
 
         // 오답도 기록해야 같은 요청이 다시 왔을 때 감점과 시도 횟수가 중복되지 않는다.
@@ -224,7 +229,7 @@ impl Chain {
                 return Ok(());
             }
             Verdict::Duplicate => self.score("이미 사용한 단어예요", -10)?,
-            Verdict::UnknownNoun => self.score("사전에 없는 명사예요", -5)?,
+            Verdict::UnknownNoun => self.score("게임 사전에 없는 단어예요", -5)?,
             Verdict::DeadEnd => self.score("한방 단어예요", 0)?,
             Verdict::WrongStart(allowed) => {
                 let prefix = allowed

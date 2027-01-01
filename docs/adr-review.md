@@ -20,7 +20,7 @@
 
 | 관련 결정 | 수정한 동작 | 회귀 테스트 |
 | --- | --- | --- |
-| [도메인 0023](adr/0023-playable-chain.md), [API 0041](../apps/api/docs/adr/0041-game-state-validation.md) | [새 입력과 저장 이력](../apps/api/domains/word_chain/lexicon.py)에 같은 판정 함수를 쓴다. 복원할 때는 해당 단어보다 먼저 인정한 단어만 사용한 것으로 본다. | [끝말잇기](../apps/api/tests/test_word_chain.py)에서 ‘요셉’과 ‘숍제’를 이미 쓴 뒤의 ‘워크숍’은 거절하고 ‘워크숍 → 숍제’는 복원한다. |
+| [도메인 0023](adr/0023-playable-chain.md), [API 0041](../apps/api/docs/adr/0041-game-state-validation.md) | [새 입력과 저장 이력](../apps/api/domains/word_chain/lexicon.py)에 같은 판정 함수를 쓴다. 복원할 때는 해당 단어보다 먼저 인정한 단어만 사용한 것으로 본다. | [끝말잇기](../apps/api/tests/test_word_chain.py)에서 ‘기쁨’과 ‘숍제’를 이미 쓴 뒤의 ‘워크숍’은 거절하고 ‘워크숍 → 숍제’는 복원한다. |
 | [API 0038](../apps/api/docs/adr/0038-game-state-and-events.md), [0041](../apps/api/docs/adr/0041-game-state-validation.md) | [끝말잇기 복원](../apps/api/domains/word_chain/rules.py)에서 저장 필드와 자료형을 먼저 검사한다. 검증 함수 내부의 오류를 데이터 손상으로 처리하지 않는다. | [복원 검사](../apps/api/tests/test_word_chain.py)에서 잘못된 데이터는 `GameRestoreError`, 검증 코드에서 발생한 `TypeError`는 원래 예외로 전달된다. |
 | [API 0043](../apps/api/docs/adr/0043-room-chat.md) | [채팅 처리](../apps/api/domains/rooms/application/coordinator.py)에서 참가 여부와 대기 상태를 확인한 뒤 전송 한도를 계산한다. | [소켓 테스트](../apps/api/tests/test_presence.py)에서 시작 전 0건 또는 5건을 보내고 시작 후 6번 시도해도 모두 `ROOM_NOT_WAITING`을 받는다. |
 | [웹 0004](../apps/web/docs/adr/0004-feature-sliced-design.md) | [채팅](../apps/web/src/features/room-chat/index.ts)과 [끝말잇기](../apps/web/src/features/word-chain/index.ts)의 공개 진입점과 컴포넌트를 분리했다. | [구조 테스트](../apps/web/scripts/test_structure.py)에서 views, features, entities의 각 슬라이스가 `index.ts`로 공개되는지 확인한다. |

@@ -2,6 +2,36 @@ use super::*;
 use crate::lexicon::tests::fixture;
 
 #[test]
+fn only_an_accepted_word_sets_the_next_starting_letter() {
+    let dict = fixture();
+    let ids = [1, 2];
+    let mut game = Game::start(ids.to_vec(), 100.0);
+    game.submit(&dict, 1, "unknown", 0, "없는말", 101.0)
+        .unwrap();
+    game.submit(&dict, 1, "blocked", 0, "기쁨", 102.0).unwrap();
+    assert_eq!(game.state.turn, 0);
+    assert_eq!(game.state.scores, [-5, 0]);
+    assert_eq!(game.view(&ids)["starting_letters"], json!([]));
+
+    // 첫 차례가 끝났어도 아직 인정된 단어가 없으면 다음 사람이 자유롭게 시작한다.
+    game.timeout().unwrap();
+    assert_eq!(game.view(&ids)["starting_letters"], json!([]));
+    let received = game.deadline().unwrap() - 9.0;
+    game.submit(&dict, 2, "first", 1, "사과", received).unwrap();
+    assert_eq!(game.view(&ids)["round"], 2);
+    assert_eq!(game.view(&ids)["starting_letters"], json!(["과"]));
+
+    // 한 번 시작한 뒤에는 시간이 지나도 마지막 인정 단어를 유지한다.
+    game.timeout().unwrap();
+    assert_eq!(game.view(&ids)["starting_letters"], json!(["과"]));
+    let received = game.deadline().unwrap() - 9.0;
+    game.submit(&dict, 2, "second", 3, "과자", received)
+        .unwrap();
+    assert_eq!(game.state.words, ["사과", "과자"]);
+    game.validate(&ids, &dict).unwrap();
+}
+
+#[test]
 fn wrong_start_keeps_the_turn_for_a_second_try() {
     let dict = fixture();
     let mut game = Game::start(vec![1, 2], 100.0);
@@ -77,7 +107,7 @@ fn dead_ends_count_toward_the_attempt_limit() {
     let dict = fixture();
     let mut game = Game::start(vec![1, 2], 100.0);
     for attempt in 0..50 {
-        game.submit(&dict, 1, &attempt.to_string(), 0, "요셉", 101.0)
+        game.submit(&dict, 1, &attempt.to_string(), 0, "기쁨", 101.0)
             .unwrap();
     }
     assert_eq!(
@@ -171,4 +201,32 @@ fn departure_preserves_seats_and_finished_ranks() {
     assert_eq!(results[3]["rank"], 3);
     assert_eq!(g.view(&[4])["players"][0]["member"], Value::Null);
     assert_eq!(g.view(&[4])["players"][1]["rank"], 1);
+}
+
+#[test]
+fn restored_games_keep_their_dictionary_and_separate_validation_cache() {
+    let dict = fixture();
+    let ids = [1, 2];
+    let mut new = Game::start(ids.to_vec(), 100.0);
+    let mut saved = json!(new);
+    saved["state"].as_object_mut().unwrap().remove("dictionary");
+    let mut old = Game::restore(&saved.to_string(), &ids, 100.0).unwrap();
+
+    old.submit(&dict, 1, "a", 0, "이순신", 101.0).unwrap();
+    old.validate(&ids, &dict).unwrap();
+    assert_eq!(old.state.words, ["이순신"]);
+    assert_eq!(json!(old)["state"]["dictionary"], "stdict_2019");
+
+    let mut wrong = json!(old);
+    wrong["state"]["dictionary"] = json!("nikl_202606");
+    let restored = Game::restore(&wrong.to_string(), &ids, 100.0).unwrap();
+    assert_eq!(restored.validate(&ids, &dict), Err(CORRUPT));
+    wrong["state"]["dictionary"] = json!("unknown");
+    assert!(Game::restore(&wrong.to_string(), &ids, 100.0).is_err());
+
+    new.submit(&dict, 1, "b", 0, "이순신", 101.0).unwrap();
+    assert_eq!(new.state.scores, [-5, 0]);
+    new.submit(&dict, 1, "c", 0, "마라탕", 102.0).unwrap();
+    assert_eq!(new.state.words, ["마라탕"]);
+    new.validate(&ids, &dict).unwrap();
 }

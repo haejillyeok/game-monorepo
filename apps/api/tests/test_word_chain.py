@@ -4,6 +4,7 @@ import pytest
 
 from domains.games.domain import GameRestoreError, GameSession, InvalidAction, PlayerLeft, TurnDeadline
 from domains.word_chain.lexicon import can_continue, rejection, starting_letters
+from domains.word_chain.noun_index import CURRENT, LEGACY, SOURCES
 from domains.word_chain.rules import SubmitWord, WordChainRules
 
 
@@ -115,14 +116,19 @@ def test_initial_sound_is_one_way_and_preserves_final():
 
 def test_initial_sound_must_lead_to_an_unused_playable_word():
     assert can_continue("그룹", ())
-    assert not can_continue("그룹", ("눕혀묻기",))
-    assert not can_continue("나트륨", ())
+    assert can_continue("그룹", ("눕혀묻기",))
+    assert not can_continue("그룹", ("눕혀묻기", "눕방", "눕방러"))
+    assert not can_continue("그룹", ("눕혀묻기",), LEGACY)
+    assert not can_continue("나트륨", (), LEGACY)
+    assert rejection("나트륨", ()) is None
+    assert rejection("윰차", ("나트륨",)) is None
+    assert not can_continue("나트륨", ("윰차",))
 
 
 def test_reject_dead_end_before_it_blocks_every_remaining_turn():
     state = WordChainRules().start((1, 2))
     now = state.next_deadline - 8
-    blocked = state.apply(SubmitWord("m", 1, now, "a", 0, "요셉"))
+    blocked = state.apply(SubmitWord("m", 1, now, "a", 0, "기쁨"))
     assert blocked.words == ()
     assert blocked.turn == 0 and blocked.next_deadline == state.next_deadline
     assert blocked.scores == (0, 0) and "한방" in blocked.message
@@ -135,7 +141,7 @@ def test_only_unused_follow_up_can_keep_a_chain_open():
     assert not can_continue("워크숍", ("숍제",))
 
 
-@pytest.mark.parametrize("words", [["요셉"], ["숍제", "제가", "가워", "워크숍"]])
+@pytest.mark.parametrize("words", [["기쁨"], ["숍제", "제사", "사워", "워크숍"]])
 def test_restore_rejects_unplayable_chain(words):
     rules = WordChainRules()
     data = rules.start((1, 2)).dump()
@@ -190,21 +196,21 @@ def test_noun_blocks_keep_exact_word_boundaries():
     assert not is_noun("")
 
 
-def test_noun_index_matches_source_and_is_read_only():
+@pytest.mark.parametrize("dictionary", [CURRENT, LEGACY])
+def test_noun_index_matches_source_and_is_read_only(dictionary):
     import gzip
     import sqlite3
     from itertools import zip_longest
 
     from domains.word_chain import lexicon
-    from domains.word_chain.noun_index import SOURCE
 
-    assert lexicon.is_noun("사과")
-    with gzip.open(SOURCE, "rt", encoding="utf-8") as source:
-        rows = lexicon._index.execute("SELECT word FROM nouns ORDER BY word")
+    db = lexicon._open_index(dictionary)
+    with gzip.open(SOURCES[dictionary], "rt", encoding="utf-8") as source:
+        rows = db.execute("SELECT word FROM nouns ORDER BY word")
         for row, line in zip_longest(rows, source):
             assert row == (line.rstrip(),)
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
-        lexicon._index.execute("DELETE FROM nouns")
+        db.execute("DELETE FROM nouns")
 
 
 def test_chain_cache_matches_the_entire_ordered_prefix(monkeypatch):
@@ -213,9 +219,9 @@ def test_chain_cache_matches_the_entire_ordered_prefix(monkeypatch):
     original = rules.rejection
     checked = []
 
-    def record(word, previous):
+    def record(word, previous, dictionary):
         checked.append((word, previous))
-        return original(word, previous)
+        return original(word, previous, dictionary)
 
     rules._valid_chain.cache_clear()
     monkeypatch.setattr(rules, "rejection", record)
@@ -226,3 +232,29 @@ def test_chain_cache_matches_the_entire_ordered_prefix(monkeypatch):
     assert checked == [("사과", ()), ("과자", ("사과",))]
     with pytest.raises(GameRestoreError):
         game.restore((1, 2), {**data, "turn": 2, "words": ["과자", "사과"]})
+
+
+@pytest.mark.parametrize("value", [None, [], "unsupported", 1])
+def test_unknown_dictionary_is_a_restore_error(value):
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+    with pytest.raises(GameRestoreError):
+        rules.restore((1, 2), {**data, "dictionary": value})
+
+
+def test_dictionary_is_fixed_for_the_match_and_its_cached_history():
+    rules = WordChainRules()
+    data = rules.start((1, 2)).dump()
+    assert data.pop("dictionary") == CURRENT
+    data.update(turn=1, words=["이순신"])
+    old = rules.restore((1, 2), data)
+    assert old.dictionary == LEGACY
+    assert rules.restore((1, 2), old.dump()) == old
+    with pytest.raises(GameRestoreError):
+        rules.restore((1, 2), {**data, "dictionary": CURRENT})
+
+    old = rules.restore((1, 2), {**data, "turn": 0, "words": []})
+    retry = old.apply(SubmitWord("m", 1, old.next_deadline - 9, "a", 0, "마라탕"))
+    assert retry.words == () and retry.scores == (-5, 0)
+    accepted = retry.apply(SubmitWord("m", 1, old.next_deadline - 8, "b", 0, "이순신"))
+    assert accepted.words == ("이순신",)

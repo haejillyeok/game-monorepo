@@ -1,5 +1,6 @@
 use crate::error::*;
 use rusqlite::{Connection, OpenFlags};
+use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::Path, sync::Mutex};
 
 /// 단어 판정 결과. 점수와 차례는 게임에서 이 결과를 받아 결정한다.
@@ -56,15 +57,46 @@ pub fn letters(words: &[String]) -> Vec<char> {
         .unwrap_or_default()
 }
 
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+pub enum Dictionary {
+    // 사전 버전이 없던 판은 처음부터 끝까지 이전 목록으로 판정한다.
+    #[default]
+    #[serde(rename = "stdict_2019")]
+    Standard2019,
+    #[serde(rename = "nikl_202606")]
+    Nikl202606,
+}
+
 pub struct Lexicon {
+    current: Index,
+    legacy: Index,
+}
+
+impl Lexicon {
+    pub fn open(assets: &Path) -> Result<Self> {
+        Ok(Self {
+            current: Index::open(&assets.join("nouns.sqlite3"))?,
+            legacy: Index::open(&assets.join("nouns_2019.sqlite3"))?,
+        })
+    }
+
+    pub fn index(&self, dictionary: Dictionary) -> &Index {
+        match dictionary {
+            Dictionary::Standard2019 => &self.legacy,
+            Dictionary::Nikl202606 => &self.current,
+        }
+    }
+}
+
+pub struct Index {
     db: Mutex<Connection>,
     safe: HashSet<char>,
     verified: Mutex<HashSet<Vec<String>>>,
 }
 
-impl Lexicon {
+impl Index {
     /// 명사 사전을 읽기 전용으로 열고, 한 판 내내 이어 갈 단어가 충분한 글자를 미리 읽는다.
-    pub fn open(path: &Path) -> Result<Self> {
+    fn open(path: &Path) -> Result<Self> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let safe = db
             .prepare("SELECT letter FROM safe")?
@@ -167,14 +199,22 @@ impl Lexicon {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    /// 두음법칙으로 이어지는 경로와 ‘요셉 → 셉텟’에서 막히는 경로를 함께 둔다.
+
     pub fn fixture() -> Lexicon {
+        Lexicon {
+            current: fixture_index("마라탕"),
+            legacy: fixture_index("이순신"),
+        }
+    }
+
+    fn fixture_index(extra: &str) -> Index {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE nouns(word TEXT PRIMARY KEY);
-          INSERT INTO nouns VALUES ('사과'),('과자'),('자력'),('역사'),('그룹'),('눕혀묻기'),('요셉'),('셉텟');").unwrap();
-        Lexicon {
+          INSERT INTO nouns VALUES ('사과'),('과자'),('자력'),('역사'),('그룹'),('눕혀묻기'),('기쁨'),('셉텟'),('요셉');").unwrap();
+        db.execute("INSERT INTO nouns VALUES (?)", [extra]).unwrap();
+        Index {
             db: Mutex::new(db),
-            safe: ['사', '과', '자', '기'].into_iter().collect(),
+            safe: ['사', '과', '자', '기', '탕', '신'].into_iter().collect(),
             verified: Mutex::default(),
         }
     }
@@ -184,7 +224,7 @@ pub mod tests {
         assert_eq!(starts('랑'), vec!['랑', '낭']);
         assert_eq!(starts('녀'), vec!['녀', '여']);
         assert_eq!(starts('여'), vec!['여']);
-        let d = fixture();
+        let d = fixture().legacy;
         assert_eq!(
             d.judge("역사", &["자력".into()]).unwrap(),
             Verdict::Accepted

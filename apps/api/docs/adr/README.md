@@ -62,7 +62,7 @@
 | 0035 | [게임 정책과 판 상태를 게임별 구현에 맡긴다](0035-game-contracts.md) | [0036 판 저장](0036-game-session-storage.md), [0038 이벤트 중복 방지](0038-game-state-and-events.md), [0039 참가자별 상태](0039-player-game-view.md), [0044 끝말잇기 진행](0044-word-chain.md), [0054 게임 결과](0054-match-history.md), [0055 Go 통합 배포](0055-go-game-server.md), [0061 Rust API](0061-rust-api.md) |
 | 0038 | [게임 상태의 불변성과 판별 이벤트 중복 방지](0038-game-state-and-events.md) | [0039 참가자별 상태](0039-player-game-view.md), [0041 판 상태 검증](0041-game-state-validation.md), [0044 끝말잇기 진행](0044-word-chain.md) |
 | 0039 | [HTTP와 WebSocket에 참가자별 게임 상태를 전달한다](0039-player-game-view.md) | [0044 끝말잇기 진행](0044-word-chain.md), [0047 판 상태 재사용](0047-game-snapshot-reuse.md), [0049 단어 제출](0049-word-submission.md), [0050 비동기 저장](0050-async-game-writes.md), [0051 판 복원과 전송](0051-snapshot-delivery.md) |
-| 0041 | [판의 처리 이력과 상태를 복구와 저장 양쪽에서 검증한다](0041-game-state-validation.md) | [0049 단어 제출](0049-word-submission.md), [0051 판 복원과 전송](0051-snapshot-delivery.md), [0056 판 저장 비용](0056-go-submission-cost.md) |
+| 0041 | [판의 처리 이력과 상태를 복구와 저장 양쪽에서 검증한다](0041-game-state-validation.md) | [0049 단어 제출](0049-word-submission.md), [0051 판 복원과 전송](0051-snapshot-delivery.md), [0056 판 저장 비용](0056-go-submission-cost.md), [0062 판마다 사전 버전 유지](0062-dictionary-version.md) |
 | 0044 | [사람끼리 하는 끝말잇기의 요청과 턴 마감](0044-word-chain.md) | [0046 입력과 마감 순서](0046-game-event-order.md), [0049 단어 제출](0049-word-submission.md) |
 | 0046 | [객실별로 게임 입력과 마감의 접수 순서를 보장한다](0046-game-event-order.md) | [0050 비동기 저장](0050-async-game-writes.md), [0055 Go 통합 배포](0055-go-game-server.md) |
 | 0047 | [저장한 판 상태로 소켓 스냅샷을 갱신한다](0047-game-snapshot-reuse.md) | [0048 종료 객실 정리](0048-finished-room-expiry.md), [0049 단어 제출](0049-word-submission.md) |
@@ -84,7 +84,8 @@
 | 0058 | [lite에서 CPU 배치와 실시간 전송 비용을 줄인다](0058-lite-socket-delivery.md) | [0059 전송과 저장 비용](0059-game-cpu.md), [0061 Rust API](0061-rust-api.md) |
 | 0059 | [실시간 상태 전송과 D1 요청 생성 비용을 줄인다](0059-game-cpu.md) | [0060 HTTP 처리](0060-room-http.md), [0061 Rust API](0061-rust-api.md) |
 | 0060 | [단어 제출의 HTTP 처리 비용을 줄인다](0060-room-http.md) | [0061 Rust API](0061-rust-api.md) |
-| 0061 | [Rust가 공개 API와 게임을 처리하고 Python은 AI 추론만 맡는다](0061-rust-api.md) | |
+| 0061 | [Rust가 공개 API와 게임을 처리하고 Python은 AI 추론만 맡는다](0061-rust-api.md) | [0062 판마다 사전 버전 유지](0062-dictionary-version.md) |
+| 0062 | [판마다 시작할 때 선택한 사전으로 검증한다](0062-dictionary-version.md) | |
 
 ## 통합 이력
 

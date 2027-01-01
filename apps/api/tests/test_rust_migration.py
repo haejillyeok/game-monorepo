@@ -242,3 +242,18 @@ def test_d1_lost_response_is_not_replayed(engine, game_binary, monkeypatch, comm
         finally:
             db.shutdown()
             thread.join()
+
+
+def test_game_dictionary_filters_terms_and_preserves_dead_end_score(engine, game_binary):
+    with integrated_server(game_binary) as host, httpx.Client(base_url=host.base_url, trust_env=False) as guest:
+        url = create_pair(host, guest)
+        match = start_pair(host, guest, url)
+        for attempt, word in enumerate(("이순신", "기쁨", "마라탕")):
+            body = dict(match_id=match, turn=0, request_id=str(attempt), word=word)
+            assert host.post(url + "/words", json=body).status_code == 204
+            state = host.get(url).json()["data"]["game"]["state"]
+            if word == "마라탕":
+                assert state["words"] == [word] and state["turn"] == 1
+            else:
+                assert state["players"][0]["score"] == -5
+                assert state["words"] == [] and state["turn"] == 0

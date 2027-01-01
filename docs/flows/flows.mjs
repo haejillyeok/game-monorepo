@@ -12,8 +12,9 @@ const main = rust("main");
 const stream = rust("socket");
 const gateway = rust("http");
 const accounts = rust("users");
+const dictionary = source("docs/adr/0027-game-dictionary.md");
 const deployment = source("apps/api/docs/adr/0061-rust-api.md");
-export const localSource = ({ path }) => path.startsWith("apps/api/src/") || path === deployment.path;
+export const localSource = ({ path }) => path.startsWith("apps/api/src/") || path === deployment.path || path === dictionary.path;
 const guest = source("apps/api/docs/adr/0009-guest-session.md");
 const presence = actor;
 const entry = source("apps/web/src/views/entry/ui/entry-page.tsx", 1, 17);
@@ -244,9 +245,9 @@ export const flows = [
         "단어 판정",
         "길이와 사전, 끝 글자",
         implemented,
-        [lexicon, wordChain, gameScreen],
+        [lexicon, dictionary, gameScreen],
         undefined,
-        "두 글자 이상이어야 한다. 표준국어대사전 명사 목록, 앞 단어의 마지막 글자, 게임 내 중복 여부를 확인한다. 첫 글자와 한방 단어 판정에 모두 두음법칙을 적용한다.",
+        "한글 2~32자만 받는다. 새 판은 표준국어대사전과 우리말샘에서 고른 일반어 명사를 쓴다. 이미 쓴 단어인지, 판을 시작할 때 정한 사전에 있는지 확인한다. 첫 글자와 한방 단어 판정에는 두음법칙을 적용한다.",
       ),
       step(
         "retry",

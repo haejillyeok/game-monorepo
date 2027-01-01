@@ -8,6 +8,7 @@ from domains.games.domain import (
     PlayerResult, TurnDeadline,
 )
 from domains.word_chain.lexicon import MAX_PLAYERS, ROUNDS, judge, rejection, starting_letters
+from domains.word_chain.noun_index import CURRENT, LEGACY, SOURCES
 
 ROLES = ("쥐", "소", "호랑이", "토끼", "용", "뱀", "말", "양", "원숭이", "닭", "개", "돼지")
 SECONDS = 10
@@ -32,6 +33,7 @@ class WordChainState:
     words: tuple[str, ...] = ()
     message: str = ""
     attempts: int = 0
+    dictionary: str = CURRENT
     # 결과가 나온 뒤 퇴장한 사람의 순위는 남기고 현재 객실 명단만 다시 연결한다.
     present: tuple[int, ...] = ()
 
@@ -78,7 +80,7 @@ class WordChainState:
             if (event.user_id != player or event.turn != self.turn or event.received_at >= deadline
                     or event.received_at < deadline - SECONDS or self.attempts >= MAX_ATTEMPTS):
                 raise InvalidAction()
-            reason, points = judge(event.word, self.words, deadline - event.received_at)
+            reason, points = judge(event.word, self.words, deadline - event.received_at, self.dictionary)
         else:
             raise ValueError("지원하지 않는 끝말잇기 이벤트입니다.")
 
@@ -139,12 +141,12 @@ STORED_FIELDS = {field.name for field in fields(WordChainState)} - {"present"}
 
 
 @lru_cache(maxsize=256)
-def _valid_chain(words: tuple[str, ...]) -> bool:
-    # 판정은 앞선 단어의 순서에만 의존한다. 한 판은 최대 32단어다.
+def _valid_chain(words: tuple[str, ...], dictionary: str) -> bool:
+    # 사전이 같아도 단어 순서가 다르면 다시 검증한다.
     if not words:
         return True
     previous = words[:-1]
-    return _valid_chain(previous) and rejection(words[-1], previous) is None
+    return _valid_chain(previous, dictionary) and rejection(words[-1], previous, dictionary) is None
 
 
 class WordChainRules:
@@ -163,8 +165,12 @@ class WordChainRules:
     def restore(self, members: tuple[int, ...], data: dict[str, object]) -> WordChainState:
         if set(data) == {"finished"} and data["finished"] is (len(members) == 1):
             deadline = None if len(members) == 1 else LEGACY_START + SECONDS
-            return WordChainState(members, ROLES[:len(members)], (0,) * len(members), members, 0, deadline)
+            return WordChainState(
+                members, ROLES[:len(members)], (0,) * len(members), members, 0, deadline, dictionary=LEGACY,
+            )
 
+        if "dictionary" not in data:
+            data = {**data, "dictionary": LEGACY}
         if data.keys() != STORED_FIELDS:
             raise GameRestoreError("끝말잇기 저장 형식이 잘못되었습니다.")
 
@@ -218,4 +224,6 @@ class WordChainRules:
 
         if len(state.words) > state.turn or not all(type(word) is str for word in state.words):
             return False
-        return _valid_chain(state.words)
+        if type(state.dictionary) is not str or state.dictionary not in SOURCES:
+            return False
+        return _valid_chain(state.words, state.dictionary)
