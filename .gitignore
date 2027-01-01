@@ -52,3 +52,4 @@ apps/web/wrangler.prod.json
 
 /apps/api/target/
 /apps/api/assets/
+/apps/api/domains/word_chain/nouns*.sqlite3

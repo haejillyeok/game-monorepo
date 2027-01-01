@@ -9,17 +9,13 @@ from fastapi.openapi.docs import (
     get_swagger_ui_oauth2_redirect_html,
 )
 
-from domains.word_chain.noun_index import build_index
+from domains.word_chain.noun_index import build_indexes
 from main import app, asyncapi
 
 
 def build_assets(directory: Path):
     directory.mkdir(parents=True, exist_ok=True)
-    index = directory / "nouns.sqlite3"
-    temp = directory / "nouns.tmp"
-    temp.unlink(missing_ok=True)
-    build_index(temp)
-    temp.replace(index)
+    build_indexes(directory)
 
     for name, spec in (("openapi", app.openapi()), ("asyncapi", asyncapi())):
         (directory / f"{name}.json").write_text(json.dumps(spec, ensure_ascii=False))

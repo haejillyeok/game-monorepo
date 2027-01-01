@@ -30,6 +30,7 @@ impl Game {
             // 종료 여부만 남은 옛 기록은 객실 명단으로 자리를 복원한다.
             Saved::Legacy(v) if v == json!({"finished":ids.len()==1}) && ids.len() <= CAPACITY => {
                 let mut game = Self::start(ids.to_vec(), started);
+                game.state.dictionary = super::Dictionary::Standard2019;
                 game.state.roles = ROLES[..ids.len()].iter().map(|r| r.to_string()).collect();
                 if ids.len() == 1 {
                     game.state.next_deadline = None
@@ -48,7 +49,7 @@ impl Game {
         self.state.validate_players(ids)?;
         self.state.validate_turn(ids)?;
         self.validate_history(ids)?;
-        dict.verify(&self.state.words)
+        dict.index(self.state.dictionary).verify(&self.state.words)
     }
 
     /// 중복된 처리 기록과 아직 객실에 있는 사람의 이탈 기록을 걸러 낸다.

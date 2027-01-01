@@ -57,7 +57,7 @@ async fn main() -> Result<()> {
     let app = Arc::new(App {
         sessions: users::Sessions::new(&secret),
         db: db::Db::open(d1, path)?,
-        dict: lexicon::Lexicon::open(&assets.join("nouns.sqlite3"))?,
+        dict: lexicon::Lexicon::open(&assets)?,
         started: now(),
         registry: Mutex::default(),
         shutdown: watch::channel(false).0,
